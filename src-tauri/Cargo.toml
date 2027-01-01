@@ -1,0 +1,63 @@
+[package]
+name = "youknowasr"
+version = "0.4.2"
+description = "YouKnowASR: private, offline, CPU-only voice dictation powered by TinyASR v10"
+authors = ["YouKnowMako"]
+homepage = "https://github.com/YouKnowMako/YouKnowASR"
+repository = "https://github.com/YouKnowMako/YouKnowASR"
+edition = "2024"
+license = "GPL-3.0-or-later"
+default-run = "youknowasr"
+
+[lib]
+name = "youknowasr_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[features]
+custom-protocol = ["tauri/custom-protocol"]
+
+[dependencies]
+youknowasr-core = { path = "../core/youknowasr-core" }
+tauri = { version = "2", features = ["tray-icon", "image-png", "macos-private-api"] }
+tauri-plugin-autostart = "2"
+tauri-plugin-clipboard-manager = "2"
+tauri-plugin-dialog = "2"
+tauri-plugin-global-shortcut = "2"
+tauri-plugin-opener = "2"
+tauri-plugin-single-instance = "2"
+arboard = { version = "3", default-features = false }
+cpal = "0.15"
+dirs = "6"
+fontdue = "0.9"
+enigo = "0.6"
+hound = "3.5"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus = "5"
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows = { version = "0.61.3", features = [
+  "Win32_Foundation",
+  "Win32_Graphics_Dxgi",
+  "Win32_Graphics_Dxgi_Common",
+  "Win32_Graphics_Gdi",
+  "Win32_System_DataExchange",
+  "Win32_System_LibraryLoader",
+  "Win32_System_Memory",
+  "Win32_System_Ole",
+  "Win32_System_Threading",
+  "Win32_UI_HiDpi",
+  "Win32_UI_Input_KeyboardAndMouse",
+  "Win32_UI_WindowsAndMessaging",
+] }
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+panic = "unwind"
