@@ -1,18 +1,18 @@
 use crate::settings::SoundTheme;
-use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
+use cpal::traits::{DeviceTrait, StreamTrait};
 use cpal::SampleFormat;
 use std::collections::HashMap;
 use std::f32::consts::PI;
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(target_os = "linux")]
 use std::io::Write;
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(target_os = "linux")]
 use std::process::{Command, Stdio};
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(target_os = "linux")]
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Mutex, OnceLock};
 use std::thread;
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(target_os = "linux")]
 static TEMP_WAV_SEQ: AtomicU64 = AtomicU64::new(1);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -308,13 +308,13 @@ struct AudioEngine {
     playback: PlaybackState,
     sample_rate: u32,
     cache: HashMap<(SoundTheme, SoundCue), Vec<f32>>,
+    device_name: Option<String>,
 }
 
 impl AudioEngine {
-    fn new() -> Result<Self, String> {
+    fn new(device_name: Option<String>) -> Result<Self, String> {
         let host = cpal::default_host();
-        let device = host
-            .default_output_device()
+        let device = crate::audio::find_output_device(&host, device_name.as_deref())
             .ok_or_else(|| "no default output device".to_string())?;
         let supported = device
             .default_output_config()
@@ -468,25 +468,30 @@ impl AudioEngine {
             playback,
             sample_rate,
             cache: HashMap::new(),
+            device_name,
         })
     }
 
-    fn play(&mut self, theme: SoundTheme, cue: SoundCue) {
+    fn play(&mut self, theme: SoundTheme, cue: SoundCue, volume: f32) {
         if !self.cache.contains_key(&(theme, cue)) {
             let samples = samples_for(theme, cue, self.sample_rate);
             self.cache.insert((theme, cue), samples);
         }
         if let Some(samples) = self.cache.get(&(theme, cue)) {
             if let Ok(mut state) = self.playback.lock() {
-                state.pending = Some(samples.clone());
+                let v = volume.clamp(0.0, 1.0);
+                state.pending = Some(samples.iter().map(|s| s * v).collect());
             }
         }
     }
 }
 
 #[cfg(target_os = "linux")]
-fn play_via_cli(theme: SoundTheme, cue: SoundCue) {
-    let samples = samples_for(theme, cue, 44_100);
+fn play_via_cli(theme: SoundTheme, cue: SoundCue, volume: f32) {
+    let samples: Vec<f32> = samples_for(theme, cue, 44_100)
+        .into_iter()
+        .map(|s| s * volume.clamp(0.0, 1.0))
+        .collect();
     let wav = encode_wav_pcm16(&samples, 44_100);
     let seq = TEMP_WAV_SEQ.fetch_add(1, Ordering::Relaxed);
     let path = std::env::temp_dir().join(format!("youknowasr-cue-{}-{seq}.wav", std::process::id()));
@@ -510,25 +515,6 @@ fn play_via_cli(theme: SoundTheme, cue: SoundCue) {
     let _ = std::fs::remove_file(&path);
 }
 
-#[cfg(target_os = "macos")]
-fn play_via_cli(theme: SoundTheme, cue: SoundCue) {
-    let samples = samples_for(theme, cue, 44_100);
-    let wav = encode_wav_pcm16(&samples, 44_100);
-    let seq = TEMP_WAV_SEQ.fetch_add(1, Ordering::Relaxed);
-    let path = std::env::temp_dir().join(format!("youknowasr-cue-{}-{seq}.wav", std::process::id()));
-    if std::fs::File::create(&path)
-        .and_then(|mut f| f.write_all(&wav))
-        .is_ok()
-    {
-        let _ = Command::new("afplay")
-            .arg(&path)
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status();
-        let _ = std::fs::remove_file(&path);
-    }
-}
-
 #[cfg(target_os = "windows")]
 #[link(name = "winmm")]
 unsafe extern "system" {
@@ -540,11 +526,14 @@ unsafe extern "system" {
 }
 
 #[cfg(target_os = "windows")]
-fn play_via_cli(theme: SoundTheme, cue: SoundCue) {
+fn play_via_cli(theme: SoundTheme, cue: SoundCue, volume: f32) {
     const SND_SYNC: u32 = 0x0000;
     const SND_NODEFAULT: u32 = 0x0002;
     const SND_MEMORY: u32 = 0x0004;
-    let samples = samples_for(theme, cue, 44_100);
+    let samples: Vec<f32> = samples_for(theme, cue, 44_100)
+        .into_iter()
+        .map(|s| s * volume.clamp(0.0, 1.0))
+        .collect();
     let wav = encode_wav_pcm16(&samples, 44_100);
     // PlaySoundW reads the WAV bytes through a 16-bit pointer; use an aligned buffer.
     let mut words = vec![0u16; wav.len().div_ceil(2)];
@@ -562,24 +551,27 @@ fn play_via_cli(theme: SoundTheme, cue: SoundCue) {
     }
 }
 
-#[cfg(all(not(target_os = "linux"), not(target_os = "macos"), not(target_os = "windows")))]
-fn play_via_cli(_theme: SoundTheme, _cue: SoundCue) {}
+#[cfg(all(not(target_os = "linux"), not(target_os = "windows")))]
+fn play_via_cli(_theme: SoundTheme, _cue: SoundCue, _volume: f32) {}
 
-fn sound_thread(rx: mpsc::Receiver<(SoundTheme, SoundCue)>) {
-    // Open the output stream up front so the first cue starts immediately.
+fn sound_thread(rx: mpsc::Receiver<(SoundTheme, SoundCue, Option<String>, f32)>) {
     let mut engine: Option<AudioEngine> =
-        std::panic::catch_unwind(AudioEngine::new).ok().and_then(Result::ok);
-    while let Ok((theme, cue)) = rx.recv() {
+        std::panic::catch_unwind(|| AudioEngine::new(None)).ok().and_then(Result::ok);
+    while let Ok((theme, cue, device, volume)) = rx.recv() {
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            if engine.is_none() {
-                engine = std::panic::catch_unwind(AudioEngine::new)
+            let needs_rebuild = engine
+                .as_ref()
+                .map(|e| e.device_name != device)
+                .unwrap_or(true);
+            if needs_rebuild {
+                engine = std::panic::catch_unwind(|| AudioEngine::new(device.clone()))
                     .ok()
                     .and_then(Result::ok);
             }
             if let Some(engine) = engine.as_mut() {
-                engine.play(theme, cue);
+                engine.play(theme, cue, volume);
             } else {
-                play_via_cli(theme, cue);
+                play_via_cli(theme, cue, volume);
             }
         }));
         if result.is_err() {
@@ -588,8 +580,9 @@ fn sound_thread(rx: mpsc::Receiver<(SoundTheme, SoundCue)>) {
     }
 }
 
-fn sound_sender() -> &'static mpsc::Sender<(SoundTheme, SoundCue)> {
-    static SENDER: OnceLock<mpsc::Sender<(SoundTheme, SoundCue)>> = OnceLock::new();
+fn sound_sender() -> &'static mpsc::Sender<(SoundTheme, SoundCue, Option<String>, f32)> {
+    static SENDER: OnceLock<mpsc::Sender<(SoundTheme, SoundCue, Option<String>, f32)>> =
+        OnceLock::new();
     SENDER.get_or_init(|| {
         let (tx, rx) = mpsc::channel();
         let _ = thread::Builder::new()
@@ -605,8 +598,8 @@ pub fn prewarm() {
 }
 
 /// Queue a subtle chime without blocking the caller. Never panics.
-pub fn play(cue: SoundCue, theme: SoundTheme) {
-    let _ = sound_sender().send((theme, cue));
+pub fn play(cue: SoundCue, theme: SoundTheme, device: Option<String>, volume: f32) {
+    let _ = sound_sender().send((theme, cue, device, volume));
 }
 
 #[cfg(test)]

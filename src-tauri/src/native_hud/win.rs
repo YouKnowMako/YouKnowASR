@@ -17,13 +17,35 @@ use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetCursorPos,
     GetWindowLongPtrW, LoadCursorW, PeekMessageW, PostQuitMessage, RegisterClassW, SetWindowLongPtrW,
     ShowWindow, TranslateMessage, UpdateLayeredWindow, GWL_EXSTYLE, IDC_ARROW, MSG, PM_REMOVE,
-    SW_HIDE, SW_SHOWNOACTIVATE, ULW_ALPHA, WM_DESTROY, WM_LBUTTONDOWN, WM_LBUTTONUP, WNDCLASSW,
+    SW_HIDE, SW_SHOWNOACTIVATE, ULW_ALPHA, WM_DESTROY, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEWHEEL,
+    WNDCLASSW,
     WINDOW_EX_STYLE, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
     WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
 };
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
+use std::sync::Mutex;
 
 static CLICK_CANCEL: AtomicBool = AtomicBool::new(false);
+static WHEEL_DELTA: AtomicI32 = AtomicI32::new(0);
+static CANCEL_RECT: Mutex<Option<(i32, i32, i32, i32)>> = Mutex::new(None);
+static CARD_RECT: Mutex<Option<(i32, i32, i32, i32)>> = Mutex::new(None);
+
+fn cursor_in(rect: &Mutex<Option<(i32, i32, i32, i32)>>) -> bool {
+    let bounds = match rect.lock() {
+        Ok(guard) => *guard,
+        Err(_) => return false,
+    };
+    let Some((rx, ry, rw, rh)) = bounds else {
+        return false;
+    };
+    unsafe {
+        let mut pt = POINT::default();
+        if GetCursorPos(&mut pt).is_err() {
+            return false;
+        }
+        pt.x >= rx && pt.x < rx + rw && pt.y >= ry && pt.y < ry + rh
+    }
+}
 
 const CLASS_NAME: PCWSTR = w!("YouKnowAsrNativeHud");
 
@@ -35,7 +57,16 @@ unsafe extern "system" fn hud_wnd_proc(
 ) -> LRESULT {
     match msg {
         WM_LBUTTONDOWN | WM_LBUTTONUP => {
-            CLICK_CANCEL.store(true, Ordering::SeqCst);
+            if cursor_in(&CANCEL_RECT) {
+                CLICK_CANCEL.store(true, Ordering::SeqCst);
+            }
+            LRESULT(0)
+        }
+        WM_MOUSEWHEEL => {
+            if cursor_in(&CARD_RECT) {
+                let delta = ((wparam.0 >> 16) & 0xFFFF) as i16 as i32;
+                WHEEL_DELTA.fetch_add(delta, Ordering::SeqCst);
+            }
             LRESULT(0)
         }
         WM_DESTROY => {
@@ -48,6 +79,10 @@ unsafe extern "system" fn hud_wnd_proc(
 
 pub fn take_cancel_click() -> bool {
     CLICK_CANCEL.swap(false, Ordering::SeqCst)
+}
+
+pub fn take_wheel_delta() -> f32 {
+    WHEEL_DELTA.swap(0, Ordering::SeqCst) as f32 / 120.0
 }
 
 pub struct MonitorRects {
@@ -261,8 +296,22 @@ impl LayeredWindow {
         }
     }
 
-    /// Toggles click-through so only the cancel button rect accepts the mouse.
+    pub fn set_cancel_rect(&self, rect: Option<(i32, i32, i32, i32)>) {
+        if let Ok(mut guard) = CANCEL_RECT.lock() {
+            *guard = rect;
+        }
+    }
+
+    /// Toggles click-through so only the interactive rect accepts the mouse.
     pub fn set_hit_test_rect(&mut self, rect: Option<(i32, i32, i32, i32)>) {
+        if let Ok(mut guard) = CARD_RECT.lock() {
+            *guard = rect;
+        }
+        if rect.is_none() {
+            if let Ok(mut guard) = CANCEL_RECT.lock() {
+                *guard = None;
+            }
+        }
         let mut over = false;
         if let Some((rx, ry, rw, rh)) = rect {
             unsafe {

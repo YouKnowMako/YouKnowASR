@@ -1,14 +1,17 @@
 mod audio;
 mod history;
 mod kde_shortcut;
-mod live_typer;
+mod keys;
 mod native_hud;
 mod overlay_window;
 mod paste;
 mod paste_tx;
 mod settings;
+mod shortcut;
 mod sound;
 mod state;
+mod system_audio;
+mod text;
 mod vocabulary;
 mod wayland_paste;
 
@@ -106,6 +109,39 @@ struct PillPayload {
 struct PlaybackPayload {
     id: u64,
     playing: bool,
+    paused: bool,
+    position_ms: u64,
+    duration_ms: u64,
+}
+
+impl PlaybackPayload {
+    fn stopped(id: u64) -> Self {
+        Self {
+            id,
+            playing: false,
+            paused: false,
+            position_ms: 0,
+            duration_ms: 0,
+        }
+    }
+    fn paused(id: u64, position_ms: u64, duration_ms: u64) -> Self {
+        Self {
+            id,
+            playing: false,
+            paused: true,
+            position_ms,
+            duration_ms,
+        }
+    }
+    fn playing(id: u64, position_ms: u64, duration_ms: u64) -> Self {
+        Self {
+            id,
+            playing: true,
+            paused: false,
+            position_ms,
+            duration_ms,
+        }
+    }
 }
 
 #[derive(Clone, PartialEq, Serialize)]
@@ -132,44 +168,25 @@ fn overlay_config_from_settings(s: &AppSettings) -> OverlayConfigPayload {
         language: s.language.clone(),
         show_overlay_text: s.show_overlay_text,
         secondary_language,
-        hex_top: hex_anchor_prefs().0,
+        hex_top: s.overlay_position == "top",
     }
 }
 
-/// Reads the person's current Hex setup so Hex styles sit where Hex sits:
-/// `indicator_position` ("bottom" / "top") and Labs' `hud_bottom_gap`.
-fn hex_anchor_prefs() -> (bool, f64) {
-    let fallback = (false, 24.0);
-    let Some(dir) = dirs::data_dir() else {
-        return fallback;
-    };
-    let Ok(raw) = std::fs::read_to_string(dir.join("hex").join("settings.json")) else {
-        return fallback;
-    };
-    let Ok(value) = serde_json::from_str::<serde_json::Value>(&raw) else {
-        return fallback;
-    };
-    let top = value
-        .get("indicator_position")
-        .and_then(|p| p.as_str())
-        .map(|p| p == "top")
-        .unwrap_or(false);
-    let gap = value
-        .pointer("/labs/hud_bottom_gap")
-        .and_then(|g| g.as_f64())
-        .unwrap_or(24.0)
-        .clamp(0.0, 400.0);
-    (top, gap)
-}
-
 fn play_sound(state: &AppState, cue: SoundCue) {
-    let (enabled, theme) = state
+    let (enabled, theme, device, volume) = state
         .settings
         .lock()
-        .map(|s| (s.sound_effects, s.sound_theme))
-        .unwrap_or((true, settings::SoundTheme::default()));
+        .map(|s| {
+            (
+                s.sound_effects,
+                s.sound_theme,
+                s.selected_output_device.clone(),
+                s.audio_feedback_volume,
+            )
+        })
+        .unwrap_or((true, settings::SoundTheme::default(), None, 1.0));
     if enabled {
-        sound::play(cue, theme);
+        sound::play(cue, theme, device, volume);
     }
 }
 
@@ -260,13 +277,12 @@ fn show_pill(app: &AppHandle, state: &AppState, mode: &'static str, label: &str)
     );
     if let Some(win) = app.get_webview_window("status_pill") {
         if cfg.style.is_hex_fixed() {
-            let (top, gap) = hex_anchor_prefs();
-            overlay_window::show_overlay_hex(app, &win, w, h, top, gap);
+            overlay_window::show_overlay_hex(app, &win, w, h, cfg.hex_top, 24.0);
         } else {
             overlay_window::show_overlay(
                 app,
                 &win,
-                cfg.style.is_top_edge(),
+                cfg.hex_top,
                 w,
                 h,
                 saved_overlay_pos(ox, oy),
@@ -314,7 +330,7 @@ fn set_tray_icon(app: &AppHandle, phase: SessionPhase, warn: bool) {
 
 fn emit_status(app: &AppHandle, state: &AppState) {
     let snap = state.snapshot();
-    let missing_vad = !snap.vad_installed;
+    let missing_vad = !snap.required_installed;
     set_tray_icon(app, snap.phase, missing_vad);
     let _ = app.emit("youknowasr://status", snap);
 }
@@ -327,28 +343,37 @@ fn show_main_window(app: &AppHandle) {
     }
 }
 
-/// Watches for a fresh Escape key press while dictation is active without touching the
-/// global-shortcut plugin from inside its own callback (which deadlocks on Windows).
 #[cfg(target_os = "windows")]
 fn spawn_escape_watcher(app: &AppHandle, stop: Arc<AtomicBool>) {
-    use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_ESCAPE};
     let app = app.clone();
     let _ = thread::Builder::new()
-        .name("youknowasr-escape".into())
+        .name("youknowasr-cancel-key".into())
         .spawn(move || {
-            let is_down = || -> bool {
-                (unsafe { GetAsyncKeyState(VK_ESCAPE.0 as i32) } as u16 & 0x8000) != 0
-            };
-            let mut was_down = is_down();
+            let mut last_accel = String::new();
+            let mut combo: Option<keys::KeyCombo> = None;
+            let mut was_down = false;
             while !stop.load(Ordering::Relaxed) {
-                thread::sleep(Duration::from_millis(35));
-                let down = is_down();
-                if down && !was_down {
-                    let state = app.state::<Arc<AppState>>();
-                    let _ = cancel_dictation_inner(&app, &state);
-                    break;
+                let accel = app
+                    .state::<Arc<AppState>>()
+                    .settings
+                    .lock()
+                    .map(|s| s.cancel_shortcut.clone())
+                    .unwrap_or_default();
+                if accel != last_accel {
+                    last_accel = accel;
+                    combo = keys::parse_accel(&last_accel);
+                    was_down = false;
                 }
-                was_down = down;
+                if let Some(c) = combo {
+                    let down = keys::is_combo_down(&c);
+                    if down && !was_down {
+                        let state = app.state::<Arc<AppState>>();
+                        let _ = cancel_dictation_inner(&app, &state);
+                        break;
+                    }
+                    was_down = down;
+                }
+                thread::sleep(Duration::from_millis(25));
             }
         });
 }
@@ -402,6 +427,7 @@ fn start_dictation_inner(app: &AppHandle, state: &AppState) -> Result<(), String
         app,
         &state.catalog,
         &mdir,
+        &pack_id,
         &effective_lang,
         mixed_languages,
         secondary_pack.as_deref(),
@@ -525,21 +551,6 @@ fn start_dictation_inner(app: &AppHandle, state: &AppState) -> Result<(), String
         })
         .map_err(|e| format!("spawn audio feeder: {e}"))?;
 
-    let live_typer_gen = if state
-        .settings
-        .lock()
-        .map(|s| s.live_typing && s.paste_method != settings::PasteMethod::CopyOnly)
-        .unwrap_or(false)
-    {
-        state
-            .live_typer
-            .lock()
-            .ok()
-            .map(|mut typer| typer.begin_session())
-    } else {
-        None
-    };
-
     let escape_stop = Arc::clone(&audio_stop);
     if let Ok(mut active) = state.active.lock() {
         *active = Some(ActiveDictation {
@@ -547,9 +558,16 @@ fn start_dictation_inner(app: &AppHandle, state: &AppState) -> Result<(), String
             language: session_lang,
             cancel_requested: false,
             audio_stop,
-            live_typer_gen,
             audio: recorded_audio,
         });
+    }
+    let mute = state
+        .settings
+        .lock()
+        .map(|s| s.mute_while_recording)
+        .unwrap_or(false);
+    if mute {
+        system_audio::mute_system_audio();
     }
     spawn_escape_watcher(app, escape_stop);
     emit_status(app, state);
@@ -565,6 +583,7 @@ fn stop_dictation_inner(app: &AppHandle, state: &AppState) -> Result<(), String>
         sess.audio_stop.store(true, Ordering::Relaxed);
         sess.generation
     };
+    system_audio::restore_system_audio();
     play_sound(state, SoundCue::Stop);
     if let Ok(mut phase) = state.phase.lock() {
         *phase = SessionPhase::Finalizing;
@@ -578,24 +597,19 @@ fn stop_dictation_inner(app: &AppHandle, state: &AppState) -> Result<(), String>
 }
 
 fn cancel_dictation_inner(app: &AppHandle, state: &AppState) -> Result<(), String> {
-    let (generation, lt_gen) = {
+    let generation = {
         let mut active = state.active.lock().map_err(|_| "active lock poisoned")?;
         let Some(sess) = active.as_mut() else {
             return Ok(());
         };
         sess.cancel_requested = true;
         sess.audio_stop.store(true, Ordering::Relaxed);
-        (sess.generation, sess.live_typer_gen)
+        sess.generation
     };
-    if let Some(g) = lt_gen {
-        if let Ok(mut typer) = state.live_typer.lock() {
-            if typer.current_generation() == g {
-                typer.cancel();
-            }
-        }
-    }
+    system_audio::restore_system_audio();
     play_sound(state, SoundCue::Cancel);
     let _ = state.worker.cancel(generation);
+    shortcut::notify_cancel(true);
     emit_status(app, state);
     Ok(())
 }
@@ -623,9 +637,17 @@ fn toggle_dictation(app: &AppHandle) {
     let state = app.state::<Arc<AppState>>();
     let is_active = state.active.lock().map(|g| g.is_some()).unwrap_or(false);
     let result = if is_active {
-        stop_dictation_inner(app, &state)
+        let result = stop_dictation_inner(app, &state);
+        if result.is_ok() {
+            shortcut::external_processing();
+        }
+        result
     } else {
-        start_dictation_inner(app, &state)
+        let result = start_dictation_inner(app, &state);
+        if result.is_ok() {
+            shortcut::external_started();
+        }
+        result
     };
     report_dictation_result(app, &state, result);
 }
@@ -661,52 +683,30 @@ fn spawn_event_forwarder(app: AppHandle, state: Arc<AppState>) {
                         tentative,
                         ..
                     } => {
-                        let (is_canceled, lt_gen) = state
+                        let is_canceled = state
                             .active
                             .lock()
                             .ok()
-                            .and_then(|g| {
-                                g.as_ref().map(|a| (a.cancel_requested, a.live_typer_gen))
-                            })
-                            .unwrap_or((true, None));
+                            .and_then(|g| g.as_ref().map(|a| a.cancel_requested))
+                            .unwrap_or(true);
                         if !is_canceled
                             && matches!(
                                 kind,
                                 UpdateKind::Partial | UpdateKind::Commit | UpdateKind::Replace
                             )
                         {
-                            // Always push live overlay update first so UI never waits on input IPC.
                             native_hud::set_partial(&committed, &tentative);
                             let _ = app.emit(
                                 "youknowasr://partial",
                                 PartialPayload {
-                                    committed: committed.clone(),
+                                    committed,
                                     tentative,
                                 },
                             );
-                            // Stream committed clauses into the focused input field (append-only,
-                            // UTF-8 clipboard chunk paste on Wayland so Malayalam & ML+EN never
-                            // drop characters or spam fragile Backspaces).
-                            if kind == UpdateKind::Commit && !committed.is_empty() {
-                                if let Some(g) = lt_gen {
-                                    let paste_method = state
-                                        .settings
-                                        .lock()
-                                        .map(|s| s.paste_method)
-                                        .unwrap_or_default();
-                                    if let Ok(mut typer) = state.live_typer.lock() {
-                                        let _ = typer.append_committed_for_generation(
-                                            g,
-                                            &committed,
-                                            paste_method,
-                                        );
-                                    }
-                                }
-                            }
                         }
                     }
                     WorkerEvent::Final { text, .. } => {
-                        let (canceled, lang, lt_gen, recorded) = if let Ok(mut active) = state.active.lock() {
+                        let (canceled, lang, recorded) = if let Ok(mut active) = state.active.lock() {
                             if let Some(sess) = active.take() {
                                 sess.audio_stop.store(true, Ordering::Relaxed);
                                 let samples = sess
@@ -714,82 +714,90 @@ fn spawn_event_forwarder(app: AppHandle, state: Arc<AppState>) {
                                     .lock()
                                     .map(|buf| buf.clone())
                                     .unwrap_or_default();
-                                (sess.cancel_requested, sess.language, sess.live_typer_gen, samples)
+                                (sess.cancel_requested, sess.language, samples)
                             } else {
-                                (true, String::new(), None, Vec::new())
+                                (true, String::new(), Vec::new())
                             }
                         } else {
-                            (true, String::new(), None, Vec::new())
+                            (true, String::new(), Vec::new())
                         };
                         if let Ok(mut p) = state.phase.lock() {
                             *p = SessionPhase::Idle;
                         }
+                        system_audio::restore_system_audio();
+                        shortcut::processing_finished();
                         emit_status(&app, &state);
                         if canceled {
-                            if let Some(g) = lt_gen {
-                                if let Ok(mut typer) = state.live_typer.lock() {
-                                    if typer.current_generation() == g {
-                                        typer.cancel();
-                                    }
-                                }
-                            }
+                            native_hud::set_partial("", "");
+                            let _ = app.emit(
+                                "youknowasr://partial",
+                                PartialPayload {
+                                    committed: String::new(),
+                                    tentative: String::new(),
+                                },
+                            );
                         } else {
-                            let (paste_method, restore_cb, history_on, keep_recordings, vocab, retention) = state
+                            let cfg = state
                                 .settings
                                 .lock()
                                 .map(|s| {
                                     (
-                                        s.paste_method,
-                                        s.restore_clipboard,
+                                        paste::PasteConfig {
+                                            method: s.paste_method,
+                                            clipboard_handling: s.clipboard_handling,
+                                            auto_submit: s.auto_submit,
+                                            auto_submit_key: s.auto_submit_key,
+                                            append_trailing_space: s.append_trailing_space,
+                                        },
                                         s.history_enabled,
                                         s.keep_recordings,
                                         s.vocabulary.clone(),
-                                        s.history_retention.clone(),
+                                        s.recording_retention_period.clone(),
+                                        s.history_limit,
+                                        s.filler_word_removal_enabled,
+                                        s.custom_filler_words.clone(),
                                     )
                                 })
-                                .unwrap_or((settings::PasteMethod::default(), false, false, false, Vec::new(), "week".into()));
+                                .unwrap_or_else(|_| {
+                                    (
+                                        paste::PasteConfig::default(),
+                                        false,
+                                        false,
+                                        Vec::new(),
+                                        "preserve_limit".into(),
+                                        500,
+                                        true,
+                                        None,
+                                    )
+                                });
+                            let (paste_cfg, history_on, keep_recordings, vocab, retention, limit, filler, custom_fillers) = cfg;
                             let app_clone = app.clone();
                             let state_clone = Arc::clone(&state);
-                            let final_text = vocabulary::apply(&text, &vocab);
+                            let final_text = text::clean_transcript(
+                                &vocabulary::apply(&text, &vocab),
+                                &lang,
+                                filler,
+                                &custom_fillers,
+                            );
                             let final_lang = lang.clone();
+                            let duration_ms =
+                                ((recorded.len() as u64).saturating_mul(1000)) / 16_000;
+                            let words = history::approximate_words(&final_text, duration_ms);
                             let audio_for_history = if keep_recordings && !recorded.is_empty() {
                                 Some(recorded)
                             } else {
                                 None
                             };
                             thread::spawn(move || {
-                                let outcome = if let Some(g) = lt_gen {
-                                    if let Ok(mut typer) = state_clone.live_typer.lock() {
-                                        if typer.current_generation() == g {
-                                            typer.finish(&final_text, paste_method, restore_cb)
-                                        } else {
-                                            paste::insert_final_text(
-                                                &final_text,
-                                                paste_method,
-                                                restore_cb,
-                                            )
-                                        }
-                                    } else {
-                                        paste::insert_final_text(
-                                            &final_text,
-                                            paste_method,
-                                            restore_cb,
-                                        )
-                                    }
-                                } else {
-                                    paste::insert_final_text(
-                                        &final_text,
-                                        paste_method,
-                                        restore_cb,
-                                    )
-                                };
+                                let outcome = paste::insert_final_text(&final_text, &paste_cfg);
                                 let _ = history::append_history(
                                     history_on,
                                     &retention,
+                                    limit,
                                     &final_lang,
                                     "dictation",
                                     &final_text,
-                                    &[],
+                                    &words,
                                     audio_for_history.as_deref(),
                                 );
                                 let done_label = if outcome.inserted {
@@ -797,7 +805,7 @@ fn spawn_event_forwarder(app: AppHandle, state: Arc<AppState>) {
                                 } else if outcome.copied_to_clipboard {
                                     "Copied"
                                 } else {
-                                    "No speech"
+                                    "Ready"
                                 };
                                 show_pill(&app_clone, &state_clone, "done", done_label);
                                 hide_pill_later(app_clone.clone(), state_clone, 420);
@@ -813,26 +821,16 @@ fn spawn_event_forwarder(app: AppHandle, state: Arc<AppState>) {
                         }
                     }
                     WorkerEvent::Canceled { .. } => {
-                        let lt_gen = if let Ok(mut active) = state.active.lock() {
+                        if let Ok(mut active) = state.active.lock() {
                             if let Some(sess) = active.take() {
                                 sess.audio_stop.store(true, Ordering::Relaxed);
-                                sess.live_typer_gen
-                            } else {
-                                None
-                            }
-                        } else {
-                            None
-                        };
-                        if let Some(g) = lt_gen {
-                            if let Ok(mut typer) = state.live_typer.lock() {
-                                if typer.current_generation() == g {
-                                    typer.cancel();
-                                }
                             }
                         }
                         if let Ok(mut p) = state.phase.lock() {
                             *p = SessionPhase::Idle;
                         }
+                        system_audio::restore_system_audio();
+                        shortcut::processing_finished();
                         show_pill(&app, &state, "canceled", "Canceled");
                         hide_pill_later(app.clone(), Arc::clone(&state), 420);
                         native_hud::set_partial("", "");
@@ -846,26 +844,16 @@ fn spawn_event_forwarder(app: AppHandle, state: Arc<AppState>) {
                         emit_status(&app, &state);
                     }
                     WorkerEvent::Error { message, .. } => {
-                        let lt_gen = if let Ok(mut active) = state.active.lock() {
+                        if let Ok(mut active) = state.active.lock() {
                             if let Some(sess) = active.take() {
                                 sess.audio_stop.store(true, Ordering::Relaxed);
-                                sess.live_typer_gen
-                            } else {
-                                None
-                            }
-                        } else {
-                            None
-                        };
-                        if let Some(g) = lt_gen {
-                            if let Ok(mut typer) = state.live_typer.lock() {
-                                if typer.current_generation() == g {
-                                    typer.cancel();
-                                }
                             }
                         }
                         if let Ok(mut p) = state.phase.lock() {
                             *p = SessionPhase::Idle;
                         }
+                        system_audio::restore_system_audio();
+                        shortcut::processing_finished();
                         show_pill(&app, &state, "error", "Error");
                         hide_pill_later(app.clone(), Arc::clone(&state), 1800);
                         native_hud::set_partial("", "");
@@ -885,11 +873,7 @@ fn normalize_shortcut(shortcut_str: &str) -> String {
         .split('+')
         .map(|part| match part.trim().to_ascii_lowercase().as_str() {
             "meta" | "win" | "windows" | "os" => "Super".to_string(),
-            #[cfg(target_os = "macos")]
-            "cmd" | "command" => "Super".to_string(),
             "control" => "Ctrl".to_string(),
-            #[cfg(target_os = "macos")]
-            "option" => "Alt".to_string(),
             _ => part.trim().to_string(),
         })
         .filter(|s| !s.is_empty())
@@ -897,52 +881,86 @@ fn normalize_shortcut(shortcut_str: &str) -> String {
         .join("+")
 }
 
-fn register_shortcut(app: &AppHandle, shortcut_str: &str) -> Result<(), String> {
+static HANDY_KEYS_STOP: Mutex<Option<Arc<AtomicBool>>> = Mutex::new(None);
+
+fn stop_handy_keys() {
+    if let Ok(mut guard) = HANDY_KEYS_STOP.lock() {
+        if let Some(flag) = guard.take() {
+            flag.store(true, Ordering::Relaxed);
+        }
+    }
+}
+
+fn register_tauri_shortcut(app: &AppHandle, normalized: &str) -> Result<(), String> {
+    let gs = app.global_shortcut();
+    gs.on_shortcut(normalized, |app, _shortcut, event| {
+        let (mode, threshold) = app
+            .state::<Arc<AppState>>()
+            .settings
+            .lock()
+            .map(|s| (s.shortcut_mode.clone(), s.hold_threshold_ms))
+            .unwrap_or_else(|_| ("auto".into(), 300));
+        let pressed = event.state() == ShortcutState::Pressed;
+        shortcut::send_input(pressed, shortcut::Activation::parse(&mode), threshold);
+    })
+    .map_err(|e| format!("register shortcut '{normalized}': {e}"))
+}
+
+#[cfg(target_os = "windows")]
+fn register_handy_keys_shortcut(app: &AppHandle, normalized: &str) -> Result<(), String> {
+    let combo = keys::parse_accel(normalized)
+        .ok_or_else(|| format!("Shortcut '{normalized}' is not supported by Handy keys"))?;
+    stop_handy_keys();
+    let stop = Arc::new(AtomicBool::new(false));
+    if let Ok(mut guard) = HANDY_KEYS_STOP.lock() {
+        *guard = Some(Arc::clone(&stop));
+    }
+    let app = app.clone();
+    thread::Builder::new()
+        .name("youknowasr-handy-keys".into())
+        .spawn(move || {
+            let mut was_down = false;
+            while !stop.load(Ordering::Relaxed) {
+                let down = keys::is_combo_down(&combo);
+                if down != was_down {
+                    let (mode, threshold) = app
+                        .state::<Arc<AppState>>()
+                        .settings
+                        .lock()
+                        .map(|s| (s.shortcut_mode.clone(), s.hold_threshold_ms))
+                        .unwrap_or_else(|_| ("auto".into(), 300));
+                    shortcut::send_input(down, shortcut::Activation::parse(&mode), threshold);
+                    was_down = down;
+                }
+                thread::sleep(Duration::from_millis(10));
+            }
+        })
+        .map_err(|e| format!("spawn Handy keys shortcut: {e}"))?;
+    Ok(())
+}
+
+fn register_shortcut(
+    app: &AppHandle,
+    shortcut_str: &str,
+    keyboard_impl: &str,
+) -> Result<(), String> {
     let gs = app.global_shortcut();
     let _ = gs.unregister_all();
+    stop_handy_keys();
     let normalized = normalize_shortcut(shortcut_str);
-    // On KDE Plasma Wayland, register directly with kglobalaccel so Meta/Super combos work
-    // globally across every app with zero manual System Settings steps.
     if kde_shortcut::is_kde_plasma() {
         return kde_shortcut::sync_shortcut(&normalized).map(|_| ());
     }
     if normalized.is_empty() {
         return Ok(());
     }
-    gs.on_shortcut(normalized.as_str(), |app, _shortcut, event| {
-        let state = app.state::<Arc<AppState>>();
-        let mode = state
-            .settings
-            .lock()
-            .map(|s| s.shortcut_mode.clone())
-            .unwrap_or_else(|_| "toggle".into());
-        if mode == "hold" {
-            match event.state() {
-                ShortcutState::Pressed => {
-                    let active = state.active.lock().map(|g| g.is_some()).unwrap_or(false);
-                    if !active {
-                        let result = start_dictation_inner(app, &state);
-                        if result.is_ok() {
-                            state.hold_active.store(true, Ordering::SeqCst);
-                        }
-                        report_dictation_result(app, &state, result);
-                    }
-                }
-                ShortcutState::Released => {
-                    if state.hold_active.swap(false, Ordering::SeqCst) {
-                        let active = state.active.lock().map(|g| g.is_some()).unwrap_or(false);
-                        if active {
-                            let result = stop_dictation_inner(app, &state);
-                            report_dictation_result(app, &state, result);
-                        }
-                    }
-                }
-            }
-        } else if event.state() == ShortcutState::Pressed {
-            toggle_dictation(app);
+    #[cfg(target_os = "windows")]
+    {
+        if keyboard_impl == "handy_keys" {
+            return register_handy_keys_shortcut(app, &normalized);
         }
-    })
-    .map_err(|e| format!("register shortcut '{normalized}': {e}"))
+    }
+    register_tauri_shortcut(app, &normalized)
 }
 
 fn record_shortcut_state(state: &AppState, active: bool, error: Option<String>) {
@@ -1098,18 +1116,19 @@ fn set_shortcut_paused(
     state: State<'_, Arc<AppState>>,
     paused: bool,
 ) -> Result<(), String> {
-    let shortcut = state
+    let (shortcut, keyboard_impl) = state
         .settings
         .lock()
-        .map(|s| s.shortcut.clone())
-        .unwrap_or_default();
+        .map(|s| (s.shortcut.clone(), s.keyboard_implementation.clone()))
+        .unwrap_or_else(|_| (String::new(), "tauri".into()));
     let result = if kde_shortcut::is_kde_plasma() {
         kde_shortcut::set_paused(paused, &shortcut).map(|_| ())
     } else if paused {
         let _ = app.global_shortcut().unregister_all();
+        stop_handy_keys();
         Ok(())
     } else {
-        register_shortcut(&app, &shortcut)
+        register_shortcut(&app, &shortcut, &keyboard_impl)
     };
     match &result {
         Ok(()) => record_shortcut_state(&state, !paused && !shortcut.trim().is_empty(), None),
@@ -1135,17 +1154,76 @@ fn update_settings(
     state: State<'_, Arc<AppState>>,
     mut next: AppSettings,
 ) -> Result<AppSettings, String> {
-    next.idle_unload_secs = next.idle_unload_secs.clamp(30, 3600);
     next.threads = next.threads.clamp(1, 16);
     next.min_lid_confidence = next.min_lid_confidence.clamp(0.1, 0.99);
-    if !matches!(next.history_retention.as_str(), "day" | "week" | "month" | "forever") {
-        next.history_retention = settings::default_history_retention();
+    next.history_limit = next.history_limit.clamp(1, 10_000);
+    next.audio_feedback_volume = next.audio_feedback_volume.clamp(0.0, 1.0);
+    next.hold_threshold_ms = next.hold_threshold_ms.clamp(50, 2000);
+    if !matches!(
+        next.recording_retention_period.as_str(),
+        "never" | "preserve_limit" | "days3" | "weeks2" | "months3"
+    ) {
+        next.recording_retention_period = "preserve_limit".into();
     }
-    if !matches!(next.shortcut_mode.as_str(), "toggle" | "hold") {
-        next.shortcut_mode = settings::default_shortcut_mode();
+    if !matches!(next.shortcut_mode.as_str(), "auto" | "hold" | "toggle") {
+        next.shortcut_mode = "auto".into();
     }
+    if !matches!(next.overlay_position.as_str(), "bottom" | "top") {
+        next.overlay_position = "bottom".into();
+    }
+    if !matches!(next.keyboard_implementation.as_str(), "tauri" | "handy_keys") {
+        next.keyboard_implementation = "tauri".into();
+    }
+    if !matches!(
+        next.model_unload_timeout.as_str(),
+        "never" | "immediately" | "min1" | "min2" | "min5" | "min10" | "min15" | "hour1"
+    ) {
+        next.model_unload_timeout = "min1".into();
+    }
+    next.idle_unload_secs = settings::model_unload_duration(&next.model_unload_timeout)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
     if next.compute_device.trim().is_empty() {
         next.compute_device = settings::default_compute_device();
+    }
+    if next.app_language.trim().is_empty() {
+        next.app_language = "en".into();
+    }
+    if next.mixed_languages {
+        if let Some(pack) = next
+            .active_pack_id
+            .as_deref()
+            .and_then(|id| state.catalog.packs.iter().find(|p| p.id == id))
+        {
+            let primary = next.language.clone();
+            let sec_pack_missing = next
+                .secondary_pack_id
+                .as_deref()
+                .map(|s| s.trim().is_empty())
+                .unwrap_or(true);
+            let sec_pack_same = next.secondary_pack_id.as_deref() == Some(pack.id.as_str());
+            let sec_lang_missing = next
+                .secondary_language
+                .as_deref()
+                .map(|s| s.trim().is_empty())
+                .unwrap_or(true);
+            let sec_lang_same = next
+                .secondary_language
+                .as_deref()
+                .is_some_and(|l| l.eq_ignore_ascii_case(&primary));
+            if sec_lang_missing || sec_lang_same || (sec_pack_missing && pack.languages.len() > 1) {
+                if let Some(other) = pack
+                    .languages
+                    .iter()
+                    .find(|l| !l.eq_ignore_ascii_case(&primary))
+                {
+                    if sec_pack_missing || sec_pack_same || sec_lang_same {
+                        next.secondary_pack_id = Some(pack.id.clone());
+                        next.secondary_language = Some(other.clone());
+                    }
+                }
+            }
+        }
     }
     let io_guard = state
         .settings_io
@@ -1153,23 +1231,26 @@ fn update_settings(
         .map_err(|_| "settings lock poisoned".to_string())?;
     let prev = state.settings.lock().map(|s| s.clone()).unwrap_or_default();
     let prev_shortcut = prev.shortcut.clone();
-    if next.shortcut != prev_shortcut || next.shortcut_mode != prev.shortcut_mode {
-        if next.shortcut != prev_shortcut {
-            if let Err(err) = register_shortcut(&app, &next.shortcut) {
-                let restored = register_shortcut(&app, &prev_shortcut).is_ok();
-                record_shortcut_state(
-                    &state,
-                    restored && !prev_shortcut.trim().is_empty(),
-                    Some(err.clone()),
-                );
-                drop(io_guard);
-                emit_status(&app, &state);
-                return Err(err);
-            }
-            record_shortcut_state(&state, !next.shortcut.trim().is_empty(), None);
-        } else {
-            register_shortcut(&app, &next.shortcut)?;
+    if next.shortcut != prev_shortcut
+        || next.keyboard_implementation != prev.keyboard_implementation
+    {
+        if let Err(err) = register_shortcut(&app, &next.shortcut, &next.keyboard_implementation) {
+            let restored = register_shortcut(
+                &app,
+                &prev_shortcut,
+                &prev.keyboard_implementation,
+            )
+            .is_ok();
+            record_shortcut_state(
+                &state,
+                restored && !prev_shortcut.trim().is_empty(),
+                Some(err.clone()),
+            );
+            drop(io_guard);
+            emit_status(&app, &state);
+            return Err(err);
         }
+        record_shortcut_state(&state, !next.shortcut.trim().is_empty(), None);
     }
     if next.autostart != prev.autostart {
         if next.autostart {
@@ -1178,10 +1259,29 @@ fn update_settings(
             let _ = app.autolaunch().disable();
         }
     }
-    if next.idle_unload_secs != prev.idle_unload_secs {
-        state
-            .worker
-            .set_idle_timeout(Some(Duration::from_secs(next.idle_unload_secs)));
+    if next.model_unload_timeout != prev.model_unload_timeout {
+        let timeout = settings::model_unload_duration(&next.model_unload_timeout);
+        state.worker.set_idle_timeout(timeout);
+        if timeout == Some(Duration::ZERO) {
+            let idle = state
+                .active
+                .lock()
+                .map(|active| active.is_none())
+                .unwrap_or(false);
+            if idle {
+                let _ = state.worker.unload_now();
+            }
+        }
+    }
+    if next.history_limit != prev.history_limit
+        || next.recording_retention_period != prev.recording_retention_period
+    {
+        history::prune_history(&next.recording_retention_period, next.history_limit);
+    }
+    if next.show_tray_icon != prev.show_tray_icon {
+        if let Some(tray) = app.tray_by_id(TRAY_ID) {
+            let _ = tray.set_visible(next.show_tray_icon);
+        }
     }
     if next.threads != prev.threads || next.low_cpu != prev.low_cpu {
         state.worker.set_compute(next.threads, next.low_cpu);
@@ -1230,13 +1330,26 @@ fn list_devices() -> Vec<String> {
 }
 
 #[tauri::command]
+fn list_output_devices() -> Vec<String> {
+    crate::audio::list_output_devices()
+}
+
+#[tauri::command]
 fn start_dictation(app: AppHandle, state: State<'_, Arc<AppState>>) -> Result<(), String> {
-    start_dictation_inner(&app, &state)
+    let result = start_dictation_inner(&app, &state);
+    if result.is_ok() {
+        shortcut::external_started();
+    }
+    result
 }
 
 #[tauri::command]
 fn stop_dictation(app: AppHandle, state: State<'_, Arc<AppState>>) -> Result<(), String> {
-    stop_dictation_inner(&app, &state)
+    let result = stop_dictation_inner(&app, &state);
+    if result.is_ok() {
+        shortcut::external_processing();
+    }
+    result
 }
 
 #[tauri::command]
@@ -1265,6 +1378,10 @@ fn download_asset(
     state: State<'_, Arc<AppState>>,
     id: String,
 ) -> Result<(), String> {
+    spawn_asset_download(app, Arc::clone(&state), id)
+}
+
+fn spawn_asset_download(app: AppHandle, state: Arc<AppState>, id: String) -> Result<(), String> {
     let cancel = Arc::new(AtomicBool::new(false));
     {
         let mut map = state
@@ -1340,6 +1457,31 @@ fn download_asset(
     Ok(())
 }
 
+/// Downloads any missing required companion assets (VAD, language ID, paragraphing)
+/// in the background so the user never has to manage them in the Models list.
+fn auto_provision_required(app: AppHandle, state: Arc<AppState>) {
+    let mdir = settings::models_dir();
+    let missing: Vec<String> = state
+        .catalog
+        .required_assets
+        .iter()
+        .filter(|asset| state.catalog.verified_asset_path(&asset.id, &mdir).is_err())
+        .map(|asset| asset.id.clone())
+        .collect();
+    if missing.is_empty() {
+        return;
+    }
+    thread::spawn(move || {
+        for id in missing {
+            let mdir = settings::models_dir();
+            if state.catalog.verified_asset_path(&id, &mdir).is_ok() {
+                continue;
+            }
+            let _ = spawn_asset_download(app.clone(), Arc::clone(&state), id);
+        }
+    });
+}
+
 #[tauri::command]
 fn cancel_download(state: State<'_, Arc<AppState>>, id: String) {
     if let Ok(map) = state.download_cancels.lock() {
@@ -1397,10 +1539,24 @@ fn import_local_file(
     Ok(())
 }
 
+fn other_language_in_pack(
+    catalog: &youknowasr_core::catalog::Catalog,
+    pack_id: &str,
+    primary_lang: &str,
+) -> Option<String> {
+    let pack = catalog.packs.iter().find(|p| p.id == pack_id)?;
+    pack.languages
+        .iter()
+        .find(|l| !l.eq_ignore_ascii_case(primary_lang))
+        .cloned()
+}
+
+#[allow(clippy::too_many_arguments)]
 fn resolve_mixed_models(
     app: &AppHandle,
     catalog: &youknowasr_core::catalog::Catalog,
     mdir: &Path,
+    primary_pack: &str,
     primary_lang: &str,
     mixed_enabled: bool,
     secondary_pack: Option<&str>,
@@ -1409,16 +1565,54 @@ fn resolve_mixed_models(
     if !mixed_enabled {
         return (Vec::new(), primary_lang.to_string());
     }
-    let (Some(sec_pack), Some(sec_lang)) = (
-        secondary_pack.filter(|p| !p.trim().is_empty()),
-        secondary_lang.filter(|l| !l.trim().is_empty()),
-    ) else {
-        let _ = app.emit(
-            "youknowasr://notice",
-            format!(
-                "Mixed-language mode needs a second pack and language selected; continuing with '{primary_lang}'."
-            ),
-        );
+    let mut sec_pack = secondary_pack
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+        .map(str::to_string);
+    let mut sec_lang = secondary_lang
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .map(str::to_string);
+    if sec_lang.is_none() {
+        let pack_id = sec_pack.as_deref().unwrap_or(primary_pack);
+        if let Some(other) = other_language_in_pack(catalog, pack_id, primary_lang) {
+            sec_pack = Some(pack_id.to_string());
+            sec_lang = Some(other);
+        }
+    }
+    if sec_lang
+        .as_deref()
+        .is_some_and(|l| l.eq_ignore_ascii_case(primary_lang))
+    {
+        let pack_id = sec_pack.clone().unwrap_or_else(|| primary_pack.to_string());
+        if let Some(other) = other_language_in_pack(catalog, &pack_id, primary_lang) {
+            sec_lang = Some(other);
+        } else if let Some(other) = other_language_in_pack(catalog, primary_pack, primary_lang) {
+            sec_pack = Some(primary_pack.to_string());
+            sec_lang = Some(other);
+        } else {
+            return (Vec::new(), primary_lang.to_string());
+        }
+    }
+    if sec_pack.is_none() {
+        if let Some(lang) = sec_lang.as_deref() {
+            let in_primary = catalog
+                .packs
+                .iter()
+                .find(|p| p.id == primary_pack)
+                .is_some_and(|p| p.languages.iter().any(|l| l.eq_ignore_ascii_case(lang)));
+            if in_primary {
+                sec_pack = Some(primary_pack.to_string());
+            } else if let Some(pack) = catalog
+                .packs
+                .iter()
+                .find(|p| p.languages.iter().any(|l| l.eq_ignore_ascii_case(lang)))
+            {
+                sec_pack = Some(pack.id.clone());
+            }
+        }
+    }
+    let (Some(sec_pack), Some(sec_lang)) = (sec_pack, sec_lang) else {
         return (Vec::new(), primary_lang.to_string());
     };
     if sec_lang.eq_ignore_ascii_case(primary_lang) {
@@ -1428,24 +1622,24 @@ fn resolve_mixed_models(
         let _ = app.emit(
             "youknowasr://notice",
             format!(
-                "Mixed-language mode needs 'tiny-lid' installed (Models tab); continuing with '{primary_lang}'."
+                "The language detector component is still installing; using {primary_lang} for now."
             ),
         );
         return (Vec::new(), primary_lang.to_string());
     }
-    if let Err(err) = catalog.verified_language_paths(sec_pack, sec_lang, mdir) {
+    if let Err(err) = catalog.verified_language_paths(&sec_pack, &sec_lang, mdir) {
         let _ = app.emit(
             "youknowasr://notice",
             format!(
-                "Mixed-language second pack '{sec_pack}' ({sec_lang}) unavailable ({err}); continuing with '{primary_lang}'."
+                "Mixed-language second pack {sec_pack} ({sec_lang}) unavailable ({err}); continuing with {primary_lang}."
             ),
         );
         return (Vec::new(), primary_lang.to_string());
     }
     (
         vec![LanguageModelSpec {
-            pack_id: sec_pack.to_string(),
-            lang: sec_lang.to_string(),
+            pack_id: sec_pack,
+            lang: sec_lang.clone(),
         }],
         format!("{primary_lang}+{sec_lang}"),
     )
@@ -1457,7 +1651,7 @@ fn transcribe_file(
     state: State<'_, Arc<AppState>>,
     path: String,
 ) -> Result<(), String> {
-    let (pack_id, language, auto_lang, min_prob, history_on, retention, mixed_languages, secondary_pack, secondary_lang) = {
+    let (pack_id, language, auto_lang, min_prob, history_on, retention, history_limit, filler, custom_fillers, mixed_languages, secondary_pack, secondary_lang) = {
         let s = state
             .settings
             .lock()
@@ -1472,7 +1666,10 @@ fn transcribe_file(
             s.auto_language,
             s.min_lid_confidence,
             s.history_enabled,
-            s.history_retention.clone(),
+            s.recording_retention_period.clone(),
+            s.history_limit,
+            s.filler_word_removal_enabled,
+            s.custom_filler_words.clone(),
             s.mixed_languages,
             s.secondary_pack_id.clone(),
             s.secondary_language.clone(),
@@ -1488,6 +1685,7 @@ fn transcribe_file(
         &app,
         &state.catalog,
         &mdir,
+        &pack_id,
         &language,
         mixed_languages,
         secondary_pack.as_deref(),
@@ -1613,14 +1811,26 @@ fn transcribe_file(
                     .lock()
                     .map(|s| s.vocabulary.clone())
                     .unwrap_or_default();
-                let text = vocabulary::apply(&transcript.text, &vocab);
+                let text = text::clean_transcript(
+                    &vocabulary::apply(&transcript.text, &vocab),
+                    &resolved_lang,
+                    filler,
+                    &custom_fillers,
+                );
+                let duration_ms = ((total as u64).saturating_mul(1000)) / 16_000;
+                let words = if text == transcript.text && !transcript.words.is_empty() {
+                    transcript.words
+                } else {
+                    history::approximate_words(&text, duration_ms)
+                };
                 let _ = history::append_history(
                     history_on,
                     &retention,
+                    history_limit,
                     &resolved_lang,
                     "file",
                     &text,
-                    &transcript.words,
+                    &words,
                     None,
                 );
                 let _ = app.emit(
@@ -1628,7 +1838,7 @@ fn transcribe_file(
                     FileProgressPayload {
                         progress: 1.0,
                         text: Some(text),
-                        words: Some(transcript.words),
+                        words: Some(words),
                         done: true,
                         canceled: false,
                         error: None,
@@ -1677,15 +1887,21 @@ fn cancel_file_job(state: State<'_, Arc<AppState>>) {
 
 #[tauri::command]
 fn list_history(state: State<'_, Arc<AppState>>) -> Vec<HistoryEntry> {
-    let (on, retention) = state
+    let (on, retention, limit) = state
         .settings
         .lock()
-        .map(|s| (s.history_enabled, s.history_retention.clone()))
-        .unwrap_or((false, "week".into()));
+        .map(|s| {
+            (
+                s.history_enabled,
+                s.recording_retention_period.clone(),
+                s.history_limit,
+            )
+        })
+        .unwrap_or((false, "preserve_limit".into(), 500));
     if !on {
         return Vec::new();
     }
-    history::prune_history(&retention);
+    history::prune_history(&retention, limit);
     history::load_history()
 }
 
@@ -1696,10 +1912,7 @@ fn clear_history(app: AppHandle, state: State<'_, Arc<AppState>>) -> Result<(), 
             current.stop.store(true, Ordering::Relaxed);
             let _ = app.emit(
                 "youknowasr://history-playback",
-                PlaybackPayload {
-                    id: current.id,
-                    playing: false,
-                },
+                PlaybackPayload::stopped(current.id),
             );
         }
     }
@@ -1718,10 +1931,7 @@ fn delete_history_entry(
                 current.stop.store(true, Ordering::Relaxed);
                 let _ = app.emit(
                     "youknowasr://history-playback",
-                    PlaybackPayload {
-                        id: current.id,
-                        playing: false,
-                    },
+                    PlaybackPayload::stopped(current.id),
                 );
             }
         }
@@ -1739,22 +1949,24 @@ fn play_history_audio(
     app: AppHandle,
     state: State<'_, Arc<AppState>>,
     id: u64,
+    start_ms: Option<u64>,
 ) -> Result<(), String> {
     let mut guard = state
         .history_playback
         .lock()
         .map_err(|_| "playback lock poisoned".to_string())?;
     if let Some(current) = guard.as_ref() {
-        if current.id == id {
-            current.stop.store(true, Ordering::Relaxed);
-            *guard = None;
+        if current.id == id && !current.control.is_done() {
+            if let Some(ms) = start_ms {
+                current.control.seek_ms(ms);
+            }
+            current.control.set_paused(false);
+            let position_ms = current.control.position_ms();
+            let duration_ms = current.control.duration_ms();
             drop(guard);
             let _ = app.emit(
                 "youknowasr://history-playback",
-                PlaybackPayload {
-                    id,
-                    playing: false,
-                },
+                PlaybackPayload::playing(id, position_ms, duration_ms),
             );
             return Ok(());
         }
@@ -1764,18 +1976,48 @@ fn play_history_audio(
     }
     drop(guard);
     let samples = history::read_audio_samples(id)?;
+    if samples.is_empty() {
+        return Err("recording is empty".into());
+    }
     let stop = Arc::new(AtomicBool::new(false));
+    let duration_ms = ((samples.len() as u64).saturating_mul(1000)) / 16_000;
+    let start = start_ms.unwrap_or(0).min(duration_ms.saturating_sub(1));
+    let control = crate::audio::PlaybackControl::new(samples.len(), start);
+    let output_device = state
+        .settings
+        .lock()
+        .ok()
+        .and_then(|s| s.selected_output_device.clone());
     if let Ok(mut guard) = state.history_playback.lock() {
         *guard = Some(HistoryPlayback {
             id,
             stop: Arc::clone(&stop),
+            control: control.clone(),
         });
     }
+    let _ = app.emit(
+        "youknowasr://history-playback",
+        PlaybackPayload::playing(id, control.position_ms(), control.duration_ms()),
+    );
     let app_done = app.clone();
     let state_done = Arc::clone(&state);
+    let app_progress = app.clone();
+    let mut last_progress = u64::MAX;
     let res = crate::audio::play_mono_16k(
         samples,
+        output_device,
         stop,
+        control,
+        Box::new(move |position_ms, duration_ms| {
+            if position_ms == last_progress {
+                return;
+            }
+            last_progress = position_ms;
+            let _ = app_progress.emit(
+                "youknowasr://history-playback",
+                PlaybackPayload::playing(id, position_ms, duration_ms),
+            );
+        }),
         Box::new(move || {
             if let Ok(mut guard) = state_done.history_playback.lock() {
                 if guard.as_ref().map(|p| p.id) == Some(id) {
@@ -1784,10 +2026,7 @@ fn play_history_audio(
             }
             let _ = app_done.emit(
                 "youknowasr://history-playback",
-                PlaybackPayload {
-                    id,
-                    playing: false,
-                },
+                PlaybackPayload::stopped(id),
             );
         }),
     );
@@ -1797,12 +2036,66 @@ fn play_history_audio(
                 *guard = None;
             }
         }
+        let _ = app.emit(
+            "youknowasr://history-playback",
+            PlaybackPayload::stopped(id),
+        );
         return Err(err);
     }
-    let _ = app.emit(
-        "youknowasr://history-playback",
-        PlaybackPayload { id, playing: true },
-    );
+    Ok(())
+}
+
+#[tauri::command]
+fn pause_history_audio(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+    id: u64,
+) -> Result<(), String> {
+    let guard = state
+        .history_playback
+        .lock()
+        .map_err(|_| "playback lock poisoned".to_string())?;
+    if let Some(current) = guard.as_ref() {
+        if current.id == id && !current.control.is_done() {
+            current.control.set_paused(true);
+            let position_ms = current.control.position_ms();
+            let duration_ms = current.control.duration_ms();
+            drop(guard);
+            let _ = app.emit(
+                "youknowasr://history-playback",
+                PlaybackPayload::paused(id, position_ms, duration_ms),
+            );
+        }
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn seek_history_audio(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+    id: u64,
+    position_ms: u64,
+) -> Result<(), String> {
+    let guard = state
+        .history_playback
+        .lock()
+        .map_err(|_| "playback lock poisoned".to_string())?;
+    if let Some(current) = guard.as_ref() {
+        if current.id == id {
+            current.control.seek_ms(position_ms);
+            let paused = current.control.is_paused();
+            let position_ms = current.control.position_ms();
+            let duration_ms = current.control.duration_ms();
+            drop(guard);
+            let payload = if paused {
+                PlaybackPayload::paused(id, position_ms, duration_ms)
+            } else {
+                PlaybackPayload::playing(id, position_ms, duration_ms)
+            };
+            let _ = app.emit("youknowasr://history-playback", payload);
+        }
+    }
     Ok(())
 }
 
@@ -1813,10 +2106,7 @@ fn stop_history_audio(app: AppHandle, state: State<'_, Arc<AppState>>) -> Result
             current.stop.store(true, Ordering::Relaxed);
             let _ = app.emit(
                 "youknowasr://history-playback",
-                PlaybackPayload {
-                    id: current.id,
-                    playing: false,
-                },
+                PlaybackPayload::stopped(current.id),
             );
         }
     }
@@ -1826,103 +2116,6 @@ fn stop_history_audio(app: AppHandle, state: State<'_, Arc<AppState>>) -> Result
 #[tauri::command]
 fn copy_text(text: String) -> Result<(), String> {
     paste::write_clipboard(&text)
-}
-
-#[cfg(target_os = "macos")]
-#[derive(Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct MacosPermissions {
-    accessibility_granted: bool,
-    keyboard_events_allowed: bool,
-}
-
-#[cfg(target_os = "macos")]
-#[tauri::command]
-fn check_macos_permissions() -> MacosPermissions {
-    MacosPermissions {
-        accessibility_granted: paste::is_macos_accessibility_trusted(),
-        keyboard_events_allowed: paste::can_post_keyboard_events(),
-    }
-}
-
-#[cfg(target_os = "macos")]
-#[tauri::command]
-fn request_macos_accessibility() -> bool {
-    let trusted = paste::prompt_macos_accessibility();
-    if !trusted {
-        let _ = std::process::Command::new("open")
-            .arg("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
-            .spawn();
-    }
-    trusted
-}
-
-#[cfg(target_os = "macos")]
-#[tauri::command]
-fn restart_after_accessibility(
-    app: AppHandle,
-    state: tauri::State<'_, Arc<AppState>>,
-) -> Result<(), String> {
-    let permissions = check_macos_permissions();
-    if !permissions.accessibility_granted || permissions.keyboard_events_allowed {
-        return Ok(());
-    }
-    if !matches!(
-        *state
-            .phase
-            .lock()
-            .map_err(|_| "Cannot check recording status")?,
-        SessionPhase::Idle
-    ) || state
-        .file_cancel
-        .lock()
-        .map_err(|_| "Cannot check file status")?
-        .is_some()
-        || !state
-            .download_cancels
-            .lock()
-            .map_err(|_| "Cannot check downloads")?
-            .is_empty()
-    {
-        return Err("Finish dictation, file transcription and downloads before restarting.".into());
-    }
-    app.request_restart();
-    Ok(())
-}
-
-#[cfg(target_os = "macos")]
-#[tauri::command]
-fn request_macos_microphone() -> Result<(), String> {
-    // Briefly open and close default capture stream so macOS triggers the native Mic dialog.
-    let (tx, _rx) = mpsc::sync_channel::<Vec<f32>>(2);
-    match crate::audio::start_capture(None, tx) {
-        Ok(handle) => {
-            drop(handle);
-            Ok(())
-        }
-        Err(err) => {
-            let _ = std::process::Command::new("open")
-                .arg("x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")
-                .spawn();
-            Err(err)
-        }
-    }
-}
-
-#[cfg(target_os = "macos")]
-#[tauri::command]
-fn open_macos_privacy_pane(pane: String) -> Result<(), String> {
-    let url = match pane.as_str() {
-        "microphone" => {
-            "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone"
-        }
-        _ => "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
-    };
-    std::process::Command::new("open")
-        .arg(url)
-        .spawn()
-        .map_err(|e| format!("open System Settings: {e}"))?;
-    Ok(())
 }
 
 fn emit_update_state(app: &AppHandle, state: &AppState) {
@@ -2253,11 +2446,9 @@ fn probe_paste_tools() -> PasteToolReport {
 fn open_models_dir() -> Result<(), String> {
     let dir = settings::models_dir();
     let _ = std::fs::create_dir_all(&dir);
-    #[cfg(target_os = "macos")]
-    let _ = std::process::Command::new("open").arg(&dir).spawn();
     #[cfg(target_os = "windows")]
     let _ = std::process::Command::new("explorer").arg(&dir).spawn();
-    #[cfg(all(not(target_os = "macos"), not(target_os = "windows")))]
+    #[cfg(not(target_os = "windows"))]
     let _ = std::process::Command::new("xdg-open").arg(&dir).spawn();
     Ok(())
 }
@@ -2294,7 +2485,7 @@ pub fn run() {
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
-            Some(vec!["--minimized"]),
+            Some(vec![]),
         ))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .setup(move |app| {
@@ -2358,13 +2549,13 @@ pub fn run() {
                 &[&open_item, &toggle_item, &cancel_item, &quit_item],
             )?;
 
-            let init_bytes = if state_for_setup.snapshot().vad_installed {
+            let init_bytes = if state_for_setup.snapshot().required_installed {
                 ICON_IDLE
             } else {
                 ICON_WARN
             };
             let tray_img = Image::from_bytes(init_bytes)?;
-            let _tray = TrayIconBuilder::with_id(TRAY_ID)
+            let tray = TrayIconBuilder::with_id(TRAY_ID)
                 .icon(tray_img)
                 .tooltip("YouKnowASR — Offline Voice Dictation")
                 .menu(&menu)
@@ -2377,6 +2568,7 @@ pub fn run() {
                     }
                     "quit" => {
                         let st = app.state::<Arc<AppState>>();
+                        system_audio::restore_system_audio();
                         let _ = st.worker.unload_now();
                         app.exit(0);
                     }
@@ -2393,13 +2585,20 @@ pub fn run() {
                     }
                 })
                 .build(&handle)?;
-
-            let shortcut = state_for_setup
+            let show_tray = state_for_setup
                 .settings
                 .lock()
-                .map(|s| s.shortcut.clone())
-                .unwrap_or_default();
-            match register_shortcut(&handle, &shortcut) {
+                .map(|s| s.show_tray_icon)
+                .unwrap_or(true);
+            let _ = tray.set_visible(show_tray);
+
+            shortcut::init(handle.clone());
+            let (shortcut, keyboard_impl) = state_for_setup
+                .settings
+                .lock()
+                .map(|s| (s.shortcut.clone(), s.keyboard_implementation.clone()))
+                .unwrap_or_else(|_| (String::new(), "tauri".into()));
+            match register_shortcut(&handle, &shortcut, &keyboard_impl) {
                 Ok(()) => {
                     record_shortcut_state(&state_for_setup, !shortcut.trim().is_empty(), None)
                 }
@@ -2412,6 +2611,7 @@ pub fn run() {
 
             spawn_event_forwarder(handle.clone(), Arc::clone(&state_for_setup));
             spawn_update_checker(handle.clone(), Arc::clone(&state_for_setup));
+            auto_provision_required(handle.clone(), Arc::clone(&state_for_setup));
             // Silently restore Wayland RemoteDesktop auto-paste session if user previously approved it.
             if wayland_paste::has_saved_token() {
                 thread::spawn(|| {
@@ -2425,14 +2625,20 @@ pub fn run() {
                     toggle_dictation(&app_toggle);
                 });
             }
-            let start_minimized = std::env::args().any(|a| a == "--minimized")
-                && state_for_setup
+            let show_tray_icon = state_for_setup
+                .settings
+                .lock()
+                .map(|s| s.show_tray_icon)
+                .unwrap_or(true);
+            let start_hidden = (std::env::args().any(|a| a == "--minimized")
+                || state_for_setup
                     .settings
                     .lock()
-                    .map(|s| s.start_minimized)
-                    .unwrap_or(false);
+                    .map(|s| s.start_hidden)
+                    .unwrap_or(false))
+                && show_tray_icon;
             if let Some(win) = handle.get_webview_window("main") {
-                if start_minimized {
+                if start_hidden {
                     let _ = win.hide();
                 } else {
                     show_main_window(&handle);
@@ -2441,10 +2647,23 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            // Keep app running in system tray when user closes the window.
             if let WindowEvent::CloseRequested { api, .. } = event {
-                let _ = window.hide();
-                api.prevent_close();
+                let app = window.app_handle();
+                let (close_to_tray, show_tray) = app
+                    .state::<Arc<AppState>>()
+                    .settings
+                    .lock()
+                    .map(|s| (s.close_to_tray, s.show_tray_icon))
+                    .unwrap_or((true, true));
+                if close_to_tray && show_tray {
+                    let _ = window.hide();
+                    api.prevent_close();
+                } else {
+                    system_audio::restore_system_audio();
+                    let state = app.state::<Arc<AppState>>();
+                    let _ = state.worker.unload_now();
+                    app.exit(0);
+                }
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -2452,6 +2671,7 @@ pub fn run() {
             get_settings,
             update_settings,
             list_devices,
+            list_output_devices,
             start_dictation,
             stop_dictation,
             cancel_dictation,
@@ -2468,18 +2688,10 @@ pub fn run() {
             delete_history_entry,
             get_history_audio,
             play_history_audio,
+            pause_history_audio,
+            seek_history_audio,
             stop_history_audio,
             copy_text,
-            #[cfg(target_os = "macos")]
-            check_macos_permissions,
-            #[cfg(target_os = "macos")]
-            request_macos_accessibility,
-            #[cfg(target_os = "macos")]
-            restart_after_accessibility,
-            #[cfg(target_os = "macos")]
-            request_macos_microphone,
-            #[cfg(target_os = "macos")]
-            open_macos_privacy_pane,
             probe_paste_tools,
             open_models_dir,
             set_shortcut_paused,

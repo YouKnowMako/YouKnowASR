@@ -1,0 +1,191 @@
+{
+ "sidebar": {
+  "general": "一般",
+  "models": "モデル",
+  "advanced": "詳細設定",
+  "postProcessing": "後処理",
+  "history": "履歴",
+  "debug": "デバッグ",
+  "about": "概要"
+ },
+ "common": {
+  "playbackPosition": "再生位置",
+  "resetSetting": "{{setting}}を既定値に戻す",
+  "loading": "読み込み中…",
+  "delete": "削除",
+  "close": "閉じる",
+  "open": "開く",
+  "copy": "コピー",
+  "clear": "クリア",
+  "noOptionsFound": "オプションが見つかりません"
+ },
+ "tray": {
+  "settings": "設定…",
+  "checkUpdates": "アップデートを確認…",
+  "copyLastTranscript": "最新の文字起こしをコピー",
+  "unloadModel": "モデルをアンロード",
+  "model": "モデル",
+  "quit": "終了",
+  "cancel": "キャンセル",
+  "secureInputWarning": "⚠ Secure Input でショートカットがブロック中",
+  "language": "言語",
+  "autoLanguage": "自動",
+  "otherLanguages": "その他の言語"
+ },
+ "appLanguage": {
+  "title": "アプリの言語",
+  "description": "Handy インターフェースの言語を変更"
+ },
+ "settings": {
+  "general": {
+   "shortcut": {
+    "title": "Handy ショートカット",
+    "description": "音声録音を開始するキーボードショートカットを設定",
+    "pressKeys": "キーを押してください…",
+    "bindings": {
+     "transcribe": {
+      "name": "文字起こしのショートカット",
+      "description": "音声を録音して文字起こしするためのキーボードショートカット。"
+     },
+     "cancel": {
+      "name": "キャンセルのショートカット",
+      "description": "現在の録音をキャンセルするためのキーボードショートカット。"
+     }
+    }
+   },
+   "shortcutActivation": {
+    "title": "ショートカットの動作",
+    "description": "文字起こしのショートカットで録音を開始・停止する方法を選択します。",
+    "options": {
+     "holdOrToggle": "自動",
+     "pushToTalk": "長押し",
+     "toggle": "切り替え"
+    },
+    "descriptions": {
+     "hold_or_toggle": "長押しで録音、タップで切り替え",
+     "push_to_talk": "ショートカットを押している間だけ録音します",
+     "toggle": "ショートカットをタップすると録音を開始し、もう一度タップすると停止します"
+    }
+   }
+  },
+  "sound": {
+   "title": "サウンド",
+   "microphone": {
+    "title": "マイク",
+    "description": "使用するマイクデバイスを選択",
+    "placeholder": "マイクを選択…",
+    "loading": "読み込み中…"
+   },
+   "channel": {
+    "title": "入力チャンネル",
+    "description": "録音に使用する入力チャンネルを選択します。オーディオインターフェースに複数の入力がある場合に使用してください。",
+    "average": "すべてのチャンネルの平均",
+    "channel": "チャンネル{{n}}"
+   },
+   "audioFeedback": {
+    "label": "オーディオフィードバック",
+    "description": "録音の開始と停止時にサウンドを再生"
+   },
+   "outputDevice": {
+    "title": "出力デバイス",
+    "description": "フィードバック用の音声出力デバイスを選択",
+    "placeholder": "出力デバイスを選択…",
+    "loading": "読み込み中…"
+   },
+   "volume": {
+    "title": "音量",
+    "description": "オーディオフィードバックの音量を調整"
+   }
+  },
+  "advanced": {
+   "groups": {
+    "app": "アプリ",
+    "output": "出力",
+    "transcription": "文字起こし",
+    "history": "履歴",
+    "experimental": "実験的"
+   },
+   "startHidden": {
+    "label": "非表示で起動",
+    "description": "ウィンドウを開かずに起動します。",
+    "needsTray": "トレイアイコンが必要です。アイコンがない場合、ウィンドウを閉じると Handy は終了します。"
+   },
+   "autostart": {
+    "label": "起動時に実行",
+    "description": "コンピューターにログインしたときに Handy を自動的に起動。"
+   },
+   "showTrayIcon": {
+    "label": "トレイアイコンを表示",
+    "description": "システムトレイに Handy のアイコンを表示します。オフの場合、ウィンドウを閉じると Handy は終了します。",
+    "descriptionMacos": "メニューバーに Handy のアイコンを表示します。オフの場合、Handy は Dock に残ります。"
+   },
+   "modelUnload": {
+    "title": "モデルのアンロード",
+    "description": "指定時間モデルが使用されていない場合、GPU/CPU メモリを自動的に解放",
+    "options": {
+     "never": "しない",
+     "immediately": "即座に",
+     "min2": "2分後",
+     "min5": "5分後",
+     "min10": "10分後",
+     "min15": "15分後",
+     "hour1": "1時間後",
+     "sec15": "15秒後 (デバッグ)"
+    }
+   },
+   "clipboardHandling": {
+    "title": "クリップボードの処理",
+    "description": "クリップボードを変更しないを選択すると、文字起こし後も現在のクリップボード内容が保持されます。クリップボードにコピーを選択すると、貼り付け後も文字起こし結果がクリップボードに残ります。",
+    "options": {
+     "dontModify": "クリップボードを変更しない",
+     "copyToClipboard": "クリップボードにコピー"
+    }
+   },
+   "autoSubmit": {
+    "title": "自動送信",
+    "description": "テキスト挿入後に選択したキーの組み合わせを自動的に送信します。macOS では Cmd+Enter、Windows/Linux では Super+Enter が適用されます。",
+    "options": {
+     "off": "オフ",
+     "enter": "Enter",
+     "cmdEnter": "Cmd+Enter",
+     "superEnter": "Super+Enter",
+     "ctrlEnter": "Ctrl+Enter"
+    }
+   },
+   "fillerWordRemoval": {
+    "title": "フィラー語を削除",
+    "description": "文字起こしから一般的なフィラー語を削除します。残すにはオフにしてください。"
+   },
+   "overlay": {
+    "position": {
+     "title": "オーバーレイの位置",
+     "description": "録音と文字起こし中に表示するオーバーレイが表示される位置を選択します。",
+     "options": {
+      "bottom": "下",
+      "top": "上"
+     }
+    }
+   },
+   "pasteMethod": {
+    "title": "貼り付け方法",
+    "description": "テキストの挿入方法を選択。「直接」はシステム入力でタイピングをシミュレート。「なし」は貼り付けをスキップし、履歴/クリップボードのみ更新。",
+    "options": {
+     "clipboard": "クリップボード ({{modifier}}+V)",
+     "clipboardCtrlShiftV": "クリップボード (Ctrl+Shift+V)",
+     "clipboardShiftInsert": "クリップボード (Shift+Insert)",
+     "direct": "直接",
+     "none": "なし",
+     "externalScript": "外部スクリプト"
+    }
+   }
+  },
+  "history": {
+   "title": "履歴",
+   "showMore": "もっと見る",
+   "showLess": "閉じる",
+   "copyToClipboard": "文字起こしをクリップボードにコピー",
+   "delete": "エントリーを削除",
+   "empty": "まだ文字起こしがありません。録音を開始して履歴を作成しましょう!"
+  }
+ }
+}

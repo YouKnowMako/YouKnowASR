@@ -1,4 +1,4 @@
-//! Minimal TinyASR v10 benchmark harness for laptop and Android (adb).
+//! Minimal TinyASR v10 benchmark harness for desktop CPUs.
 //!
 //! Measures load time, file-mode RTF, live first-partial / stop-to-final timing, and
 //! process RSS/HWM without logging audio or transcripts unless `--show-text` is passed.
@@ -163,7 +163,7 @@ fn proc_status_kib(key: &str) -> Option<u64> {
 
 /// Pins the calling thread to big CPU cores using `/sys/devices/system/cpu/cpu*/cpu_capacity`,
 /// matching the guidance in `tinyasr.h`. Returns `(total_cpus_with_cap, big_core_count, pinned)`.
-#[cfg(any(target_os = "linux", target_os = "android"))]
+#[cfg(target_os = "linux")]
 fn pin_to_big_cores() -> (usize, usize, bool) {
     let mut caps = Vec::new();
     for cpu in 0..128usize {
@@ -199,7 +199,7 @@ fn pin_to_big_cores() -> (usize, usize, bool) {
     (caps.len(), big.len(), rc == 0)
 }
 
-#[cfg(not(any(target_os = "linux", target_os = "android")))]
+#[cfg(not(target_os = "linux"))]
 fn pin_to_big_cores() -> (usize, usize, bool) {
     (0, 0, false)
 }

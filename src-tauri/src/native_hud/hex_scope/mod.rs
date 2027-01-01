@@ -18,6 +18,10 @@ pub enum Processing {
     Pulse,
 }
 
+impl Processing {
+    pub const ALL: [Self; 3] = [Self::Sweep, Self::Flow, Self::Pulse];
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Tuning {
     pub columns: f32,

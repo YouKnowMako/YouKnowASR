@@ -1,23 +1,35 @@
 export type SessionPhase = "idle" | "loading" | "listening" | "finalizing";
 
-export type PasteMethod =
-  | "direct_type"
-  | "shift_insert"
-  | "ctrl_v"
-  | "ctrl_shift_v"
-  | "copy_only";
+export type PasteMethod = "shift_insert" | "ctrl_v" | "ctrl_shift_v" | "none";
 
-export type OverlayStyle =
-  | "none"
-  | "handy_pill"
-  | "hex_hud"
-  | "hex_classic"
-  | "frosted_glass_pill"
-  | "titanium_orb";
+export type OverlayStyle = "none" | "handy_pill" | "hex_hud";
 
-export type HistoryRetention = "day" | "week" | "month" | "forever";
+export type RecordingRetention =
+  | "never"
+  | "preserve_limit"
+  | "days3"
+  | "weeks2"
+  | "months3";
 
-export type ShortcutMode = "toggle" | "hold";
+export type ShortcutMode = "auto" | "hold" | "toggle";
+
+export type ClipboardHandling = "dont_modify" | "copy_to_clipboard";
+
+export type AutoSubmitKey = "enter" | "ctrl_enter" | "super_enter";
+
+export type OverlayPosition = "bottom" | "top";
+
+export type KeyboardImplementation = "tauri" | "handy_keys";
+
+export type ModelUnloadTimeout =
+  | "never"
+  | "immediately"
+  | "min1"
+  | "min2"
+  | "min5"
+  | "min10"
+  | "min15"
+  | "hour1";
 
 export type SoundTheme =
   | "builtin"
@@ -45,20 +57,30 @@ export interface AppSettings {
   autoLanguage: boolean;
   minLidConfidence: number;
   historyEnabled: boolean;
+  historyLimit: number;
+  recordingRetentionPeriod: RecordingRetention;
   pasteMethod: PasteMethod;
-  restoreClipboard: boolean;
+  clipboardHandling: ClipboardHandling;
+  autoSubmit: boolean;
+  autoSubmitKey: AutoSubmitKey;
+  appendTrailingSpace: boolean;
   soundEffects: boolean;
   soundTheme: SoundTheme;
+  audioFeedbackVolume: number;
+  selectedOutputDevice: string | null;
+  muteWhileRecording: boolean;
   updateChannel: UpdateChannel;
   autoUpdateCheck: boolean;
   keepRecordings: boolean;
-  historyRetention: HistoryRetention;
   shortcutMode: ShortcutMode;
+  holdThresholdMs: number;
+  cancelShortcut: string;
+  keyboardImplementation: KeyboardImplementation;
   lowCpu: boolean;
   computeDevice: string;
   vocabulary: VocabularyEntry[];
-  liveTyping: boolean;
   showOverlayText: boolean;
+  overlayPosition: OverlayPosition;
   mixedLanguages: boolean;
   secondaryPackId: string | null;
   secondaryLanguage: string | null;
@@ -66,17 +88,17 @@ export interface AppSettings {
   overlayX: number | null;
   overlayY: number | null;
   idleUnloadSecs: number;
+  modelUnloadTimeout: ModelUnloadTimeout;
   threads: number;
   shortcut: string;
   autostart: boolean;
-  startMinimized: boolean;
+  closeToTray: boolean;
+  startHidden: boolean;
+  showTrayIcon: boolean;
   inputDevice: string | null;
-  onboardingCompleted?: boolean;
-}
-
-export interface MacosPermissions {
-  accessibilityGranted: boolean;
-  keyboardEventsAllowed: boolean;
+  appLanguage: string;
+  fillerWordRemovalEnabled: boolean;
+  customFillerWords: string[] | null;
 }
 
 export interface OverlayConfig {
@@ -84,6 +106,7 @@ export interface OverlayConfig {
   language: string;
   showOverlayText: boolean;
   secondaryLanguage?: string | null;
+  hexTop?: boolean;
 }
 
 export interface StatusSnapshot {
@@ -91,7 +114,7 @@ export interface StatusSnapshot {
   workerAlive: boolean;
   workerPid: number | null;
   installedLanguages: string[];
-  vadInstalled: boolean;
+  requiredInstalled: boolean;
   lidInstalled: boolean;
   activePackId: string | null;
   activeLanguage: string;
@@ -201,4 +224,7 @@ export interface UpdateState {
 export interface HistoryPlaybackEvent {
   id: number;
   playing: boolean;
+  paused?: boolean;
+  positionMs?: number;
+  durationMs?: number;
 }

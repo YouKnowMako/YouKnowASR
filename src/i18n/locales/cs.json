@@ -1,0 +1,191 @@
+{
+ "sidebar": {
+  "general": "Obecné",
+  "models": "Modely",
+  "advanced": "Pokročilé",
+  "postProcessing": "Následné zpracování",
+  "history": "Historie",
+  "debug": "Ladění",
+  "about": "O aplikaci"
+ },
+ "common": {
+  "playbackPosition": "Pozice přehrávání",
+  "resetSetting": "Obnovit výchozí hodnotu: {{setting}}",
+  "loading": "Načítání...",
+  "delete": "Smazat",
+  "close": "Zavřít",
+  "open": "Otevřít",
+  "copy": "Kopírovat",
+  "clear": "Vymazat",
+  "noOptionsFound": "Nenalezeny žádné možnosti"
+ },
+ "tray": {
+  "settings": "Nastavení...",
+  "checkUpdates": "Zkontrolovat aktualizace...",
+  "copyLastTranscript": "Zkopírovat poslední přepis",
+  "unloadModel": "Uvolnit model",
+  "model": "Model",
+  "quit": "Ukončit",
+  "cancel": "Zrušit",
+  "secureInputWarning": "⚠ Zkratky blokuje Secure Input",
+  "language": "Jazyk",
+  "autoLanguage": "Automaticky",
+  "otherLanguages": "Další jazyky"
+ },
+ "appLanguage": {
+  "title": "Jazyk aplikace",
+  "description": "Změňte jazyk rozhraní Handy"
+ },
+ "settings": {
+  "general": {
+   "shortcut": {
+    "title": "Zkratky Handy",
+    "description": "Nastavte klávesové zkratky pro spuštění nahrávání řeči na text",
+    "pressKeys": "Stiskněte klávesy...",
+    "bindings": {
+     "transcribe": {
+      "name": "Zkratka přepisu",
+      "description": "Klávesová zkratka pro nahrávání a přepis vašeho hlasu."
+     },
+     "cancel": {
+      "name": "Zkratka zrušení",
+      "description": "Klávesová zkratka pro zrušení aktuálního nahrávání."
+     }
+    }
+   },
+   "shortcutActivation": {
+    "title": "Chování zkratky",
+    "description": "Zvolte, jak má zkratka přepisu spouštět a zastavovat nahrávání.",
+    "options": {
+     "holdOrToggle": "Automaticky",
+     "pushToTalk": "Podržet",
+     "toggle": "Přepínat"
+    },
+    "descriptions": {
+     "hold_or_toggle": "Podržte pro nahrávání nebo klepněte pro přepnutí",
+     "push_to_talk": "Nahrává, dokud držíte zkratku",
+     "toggle": "Klepněte na zkratku pro zahájení nahrávání, klepněte znovu pro zastavení"
+    }
+   }
+  },
+  "sound": {
+   "title": "Zvuk",
+   "microphone": {
+    "title": "Mikrofon",
+    "description": "Vyberte preferované zařízení mikrofonu",
+    "placeholder": "Vyberte mikrofon...",
+    "loading": "Načítání..."
+   },
+   "channel": {
+    "title": "Vstupní kanál",
+    "description": "Vyberte vstupní kanál, ze kterého se má nahrávat. Tuto možnost použijte, pokud má vaše zvukové rozhraní více vstupů.",
+    "average": "Průměr všech kanálů",
+    "channel": "Kanál {{n}}"
+   },
+   "audioFeedback": {
+    "label": "Zvuková odezva",
+    "description": "Přehrát zvuk při zahájení a ukončení nahrávání"
+   },
+   "outputDevice": {
+    "title": "Výstupní zařízení",
+    "description": "Vyberte preferované výstupní zařízení pro zvuky odezvy",
+    "placeholder": "Vyberte výstupní zařízení...",
+    "loading": "Načítání..."
+   },
+   "volume": {
+    "title": "Hlasitost",
+    "description": "Upravte hlasitost zvukové odezvy"
+   }
+  },
+  "advanced": {
+   "groups": {
+    "app": "Aplikace",
+    "output": "Výstup",
+    "transcription": "Přepis",
+    "history": "Historie",
+    "experimental": "Experimentální"
+   },
+   "startHidden": {
+    "label": "Spouštět skrytě",
+    "description": "Spustit bez otevření okna.",
+    "needsTray": "Vyžaduje ikonu v oznamovací oblasti. Bez ní zavření okna ukončí Handy."
+   },
+   "autostart": {
+    "label": "Spouštět při startu",
+    "description": "Automaticky spustit Handy po přihlášení do počítače."
+   },
+   "showTrayIcon": {
+    "label": "Zobrazit ikonu v systémové liště",
+    "description": "Zobrazit ikonu Handy v oznamovací oblasti. Když je vypnutá, zavření okna ukončí Handy.",
+    "descriptionMacos": "Zobrazit ikonu Handy v řádku nabídek. Když je vypnutá, Handy zůstane v Docku."
+   },
+   "modelUnload": {
+    "title": "Uvolnění modelu",
+    "description": "Automaticky uvolnit paměť GPU/CPU, když model nebyl použit po zadanou dobu",
+    "options": {
+     "never": "Nikdy",
+     "immediately": "Okamžitě",
+     "min2": "Po 2 minutách",
+     "min5": "Po 5 minutách",
+     "min10": "Po 10 minutách",
+     "min15": "Po 15 minutách",
+     "hour1": "Po 1 hodině",
+     "sec15": "Po 15 sekundách (Debug)"
+    }
+   },
+   "clipboardHandling": {
+    "title": "Práce se schránkou",
+    "description": "'Neměnit schránku' zachová po přepisu aktuální obsah schránky. 'Kopírovat do schránky' ponechá po vložení výsledek přepisu ve schránce.",
+    "options": {
+     "dontModify": "Neměnit schránku",
+     "copyToClipboard": "Kopírovat do schránky"
+    }
+   },
+   "autoSubmit": {
+    "title": "Automatické odeslání",
+    "description": "Automaticky odešle vybranou kombinaci kláves po vložení textu. Cmd+Enter platí pro macOS, zatímco Windows/Linux používají Super+Enter.",
+    "options": {
+     "off": "Vypnuto",
+     "enter": "Enter",
+     "cmdEnter": "Cmd+Enter",
+     "superEnter": "Super+Enter",
+     "ctrlEnter": "Ctrl+Enter"
+    }
+   },
+   "fillerWordRemoval": {
+    "title": "Odstranit výplňová slova",
+    "description": "Odstraňuje běžná slova vyjadřující váhání z přepisů. Vypnutím je zachováte."
+   },
+   "overlay": {
+    "position": {
+     "title": "Pozice překryvu",
+     "description": "Zobrazovat vizuální překryv během nahrávání a přepisu. Na Linuxu je doporučeno 'Žádné'.",
+     "options": {
+      "bottom": "Dole",
+      "top": "Nahoře"
+     }
+    }
+   },
+   "pasteMethod": {
+    "title": "Způsob vložení",
+    "description": "Vyberte, jak se text vkládá. Přímé: simuluje psaní přes systémový vstup. Žádné: přeskočí vložení a aktualizuje pouze historii/schránku.",
+    "options": {
+     "clipboard": "Schránka ({{modifier}}+V)",
+     "clipboardCtrlShiftV": "Schránka (Ctrl+Shift+V)",
+     "clipboardShiftInsert": "Schránka (Shift+Insert)",
+     "direct": "Přímé",
+     "none": "Žádné",
+     "externalScript": "Externí skript"
+    }
+   }
+  },
+  "history": {
+   "title": "Historie",
+   "showMore": "Zobrazit více",
+   "showLess": "Zobrazit méně",
+   "copyToClipboard": "Kopírovat přepis do schránky",
+   "delete": "Smazat záznam",
+   "empty": "Zatím žádné přepisy. Začněte nahrávat a vytvořte si historii!"
+  }
+ }
+}

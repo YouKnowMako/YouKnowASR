@@ -23,9 +23,7 @@
       "url": "https://huggingface.co/TelegramMessenger/TinyASR/resolve/7a22af6ecb5b28aab96afb92be6b528b079a4d7d/models/tinylid.bin.gz",
       "unpackedBytes": 4443098,
       "unpackedSha256": "fd4535843d26625a3267b5ca269e145007c62188da718672930bb409653e64bc"
-    }
-  ],
-  "optionalAssets": [
+    },
     {
       "id": "tiny-par",
       "filename": "tinypar.tpar.gz",
@@ -34,6 +32,7 @@
       "url": "https://huggingface.co/TelegramMessenger/TinyASR/resolve/7a22af6ecb5b28aab96afb92be6b528b079a4d7d/models/tinypar.tpar.gz"
     }
   ],
+  "optionalAssets": [],
   "packs": [
     {
       "id": "en-ru-uk",

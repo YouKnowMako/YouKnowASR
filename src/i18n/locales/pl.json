@@ -1,0 +1,191 @@
+{
+ "sidebar": {
+  "general": "Ogólne",
+  "models": "Modele",
+  "advanced": "Zaawansowane",
+  "postProcessing": "Postproces",
+  "history": "Historia",
+  "debug": "Debugowanie",
+  "about": "O programie"
+ },
+ "common": {
+  "playbackPosition": "Pozycja odtwarzania",
+  "resetSetting": "Przywróć wartość domyślną: {{setting}}",
+  "loading": "Wczytywanie...",
+  "delete": "Usuń",
+  "close": "Zamknij",
+  "open": "Otwórz",
+  "copy": "Kopiuj",
+  "clear": "Wyczyść",
+  "noOptionsFound": "Nie znaleziono opcji"
+ },
+ "tray": {
+  "settings": "Ustawienia...",
+  "checkUpdates": "Sprawdź aktualizacje...",
+  "copyLastTranscript": "Kopiuj ostatnią transkrypcję",
+  "unloadModel": "Zwolnij model",
+  "model": "Model",
+  "quit": "Zamknij",
+  "cancel": "Anuluj",
+  "secureInputWarning": "⚠ Skróty zablokowane przez Secure Input",
+  "language": "Język",
+  "autoLanguage": "Automatycznie",
+  "otherLanguages": "Inne języki"
+ },
+ "appLanguage": {
+  "title": "Język aplikacji",
+  "description": "Zmień język interfejsu Handy"
+ },
+ "settings": {
+  "general": {
+   "shortcut": {
+    "title": "Skróty Handy",
+    "description": "Skonfiguruj skróty klawiaturowe do uruchamiania nagrywania mowy",
+    "pressKeys": "Naciśnij klawisze...",
+    "bindings": {
+     "transcribe": {
+      "name": "Skrót transkrypcji",
+      "description": "Skrót klawiaturowy do nagrywania i transkrypcji głosu."
+     },
+     "cancel": {
+      "name": "Skrót anulowania",
+      "description": "Skrót klawiaturowy do anulowania bieżącego nagrywania."
+     }
+    }
+   },
+   "shortcutActivation": {
+    "title": "Zachowanie skrótu",
+    "description": "Wybierz, jak skrót transkrypcji rozpoczyna i zatrzymuje nagrywanie.",
+    "options": {
+     "holdOrToggle": "Automatycznie",
+     "pushToTalk": "Przytrzymaj",
+     "toggle": "Przełączaj"
+    },
+    "descriptions": {
+     "hold_or_toggle": "Przytrzymaj, aby nagrywać, lub dotknij, aby przełączyć",
+     "push_to_talk": "Nagrywa, dopóki trzymasz skrót",
+     "toggle": "Dotknij skrótu, aby rozpocząć nagrywanie, dotknij ponownie, aby zatrzymać"
+    }
+   }
+  },
+  "sound": {
+   "title": "Dźwięk",
+   "microphone": {
+    "title": "Mikrofon",
+    "description": "Wybierz preferowane urządzenie mikrofonowe",
+    "placeholder": "Wybierz mikrofon...",
+    "loading": "Wczytywanie..."
+   },
+   "channel": {
+    "title": "Kanał wejściowy",
+    "description": "Wybierz kanał wejściowy, z którego chcesz nagrywać. Użyj tej opcji, jeśli interfejs audio ma wiele wejść.",
+    "average": "Uśrednij wszystkie kanały",
+    "channel": "Kanał {{n}}"
+   },
+   "audioFeedback": {
+    "label": "Informacja dźwiękowa",
+    "description": "Odtwarzaj dźwięk przy rozpoczęciu i zakończeniu nagrywania"
+   },
+   "outputDevice": {
+    "title": "Urządzenie wyjściowe",
+    "description": "Wybierz preferowane urządzenie audio do odtwarzania dźwięków",
+    "placeholder": "Wybierz urządzenie wyjściowe...",
+    "loading": "Wczytywanie..."
+   },
+   "volume": {
+    "title": "Głośność",
+    "description": "Dostosuj głośność dźwięków informacyjnych"
+   }
+  },
+  "advanced": {
+   "groups": {
+    "app": "Aplikacja",
+    "output": "Wyjście",
+    "transcription": "Transkrypcja",
+    "history": "Historia",
+    "experimental": "Eksperymentalne"
+   },
+   "startHidden": {
+    "label": "Uruchom ukryty",
+    "description": "Uruchom bez otwierania okna.",
+    "needsTray": "Wymaga ikony w zasobniku systemowym. Bez niej zamknięcie okna zamyka Handy."
+   },
+   "autostart": {
+    "label": "Uruchamiaj przy starcie",
+    "description": "Automatycznie uruchamiaj Handy po zalogowaniu."
+   },
+   "showTrayIcon": {
+    "label": "Pokaż ikonę w zasobniku",
+    "description": "Pokaż ikonę Handy w zasobniku systemowym. Gdy jest wyłączona, zamknięcie okna zamyka Handy.",
+    "descriptionMacos": "Pokaż ikonę Handy na pasku menu. Gdy jest wyłączona, Handy pozostaje w Docku."
+   },
+   "modelUnload": {
+    "title": "Wyładowanie modelu",
+    "description": "Automatycznie zwalnia pamięć GPU/CPU po określonym czasie nieużywania",
+    "options": {
+     "never": "Nigdy",
+     "immediately": "Natychmiast",
+     "min2": "Po 2 minutach",
+     "min5": "Po 5 minutach",
+     "min10": "Po 10 minutach",
+     "min15": "Po 15 minutach",
+     "hour1": "Po 1 godzinie",
+     "sec15": "Po 15 sekundach (Debug)"
+    }
+   },
+   "clipboardHandling": {
+    "title": "Obsługa schowka",
+    "description": "Nie modyfikuj schowka zachowuje jego zawartość. Kopiuj do schowka pozostawia wynik transkrypcji w schowku.",
+    "options": {
+     "dontModify": "Nie modyfikuj schowka",
+     "copyToClipboard": "Kopiuj do schowka"
+    }
+   },
+   "autoSubmit": {
+    "title": "Automatyczne wysyłanie",
+    "description": "Automatycznie wysyła wybraną kombinację klawiszy po wstawieniu tekstu. Cmd+Enter dotyczy macOS, natomiast Windows/Linux używają Super+Enter.",
+    "options": {
+     "off": "Wyłączone",
+     "enter": "Enter",
+     "cmdEnter": "Cmd+Enter",
+     "superEnter": "Super+Enter",
+     "ctrlEnter": "Ctrl+Enter"
+    }
+   },
+   "fillerWordRemoval": {
+    "title": "Usuń wyrazy wypełniające",
+    "description": "Usuwa typowe słowa wyrażające wahanie z transkrypcji. Wyłącz, aby je zachować."
+   },
+   "overlay": {
+    "position": {
+     "title": "Pozycja nakładki",
+     "description": "Wyświetlaj wizualną nakładkę podczas nagrywania i transkrypcji. Na Linuxie zalecane 'Brak'.",
+     "options": {
+      "bottom": "Dół",
+      "top": "Góra"
+     }
+    }
+   },
+   "pasteMethod": {
+    "title": "Metoda wklejania",
+    "description": "Wybierz sposób wstawiania tekstu. Direct: symuluje wpisywanie. None: pomija wklejanie, tylko aktualizuje historię/clipboard.",
+    "options": {
+     "clipboard": "Schowek ({{modifier}}+V)",
+     "clipboardCtrlShiftV": "Schowek (Ctrl+Shift+V)",
+     "clipboardShiftInsert": "Schowek (Shift+Insert)",
+     "direct": "Bezpośrednio",
+     "none": "Brak",
+     "externalScript": "Skrypt zewnętrzny"
+    }
+   }
+  },
+  "history": {
+   "title": "Historia",
+   "showMore": "Pokaż więcej",
+   "showLess": "Pokaż mniej",
+   "copyToClipboard": "Kopiuj transkrypcję do schowka",
+   "delete": "Usuń wpis",
+   "empty": "Brak transkrypcji. Rozpocznij nagrywanie, aby zbudować historię!"
+  }
+ }
+}

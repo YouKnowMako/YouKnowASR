@@ -164,6 +164,19 @@ fn is_canceled(flag: Option<&AtomicBool>) -> bool {
     flag.is_some_and(|flag| flag.load(Ordering::Acquire))
 }
 
+/// Binds the optional TinyPar paragraph model that sits beside the ASR pack.
+pub(crate) fn attach_para(models: &mut Models, model_path: &Path) {
+    let Some(parent) = model_path.parent() else {
+        return;
+    };
+    let para = parent.join("tinypar.tpar");
+    if para.is_file() {
+        if let Err(err) = models.set_para_file(Some(&para)) {
+            eprintln!("YouKnowASR: tinypar unavailable: {err}");
+        }
+    }
+}
+
 /// Decode a bounded stream. The caller owns capture and supplies one-second-or-smaller chunks.
 /// It must check `Canceled` before any external text insertion.
 pub fn decode_live<I, F>(
@@ -180,6 +193,7 @@ where
 {
     let mut models =
         Models::load_file(model_path, vad_path).map_err(|e| DecodeError::Engine(e.into()))?;
+    attach_para(&mut models, model_path);
     models.set_threads(decode_threads());
     if is_canceled(cancel) {
         return Err(DecodeError::Canceled);
@@ -276,6 +290,7 @@ where
 {
     let mut models =
         Models::load_file(model_path, vad_path).map_err(|e| DecodeError::Engine(e.into()))?;
+    attach_para(&mut models, model_path);
     models.set_threads(decode_threads());
     let mut file =
         Transcription::new(&models, lang, tinyasr::DEFAULT_BEAM).map_err(DecodeError::Engine)?;
@@ -391,6 +406,7 @@ where
         } else {
             let mut loaded =
                 Models::load_file(spec.model_path, spec.vad_path).map_err(|e| DecodeError::Engine(e.into()))?;
+            attach_para(&mut loaded, spec.model_path);
             loaded.set_threads(decode_threads());
             let idx = models_cache.len();
             models_cache.push(loaded);

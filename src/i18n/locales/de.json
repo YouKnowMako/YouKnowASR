@@ -1,0 +1,191 @@
+{
+ "sidebar": {
+  "general": "Allgemein",
+  "models": "Modelle",
+  "advanced": "Erweitert",
+  "postProcessing": "Nachbearbeitung",
+  "history": "Verlauf",
+  "debug": "Debug",
+  "about": "Info"
+ },
+ "common": {
+  "playbackPosition": "Wiedergabeposition",
+  "resetSetting": "{{setting}} auf den Standardwert zurücksetzen",
+  "loading": "Wird geladen...",
+  "delete": "Löschen",
+  "close": "Schließen",
+  "open": "Öffnen",
+  "copy": "Kopieren",
+  "clear": "Leeren",
+  "noOptionsFound": "Keine Optionen gefunden"
+ },
+ "tray": {
+  "settings": "Einstellungen...",
+  "checkUpdates": "Nach Updates suchen...",
+  "copyLastTranscript": "Letzte Transkription kopieren",
+  "unloadModel": "Modell entladen",
+  "model": "Modell",
+  "quit": "Beenden",
+  "cancel": "Abbrechen",
+  "secureInputWarning": "⚠ Tastenkürzel durch Secure Input blockiert",
+  "language": "Sprache",
+  "autoLanguage": "Automatisch",
+  "otherLanguages": "Weitere Sprachen"
+ },
+ "appLanguage": {
+  "title": "Anwendungssprache",
+  "description": "Sprache der Handy-Oberfläche ändern"
+ },
+ "settings": {
+  "general": {
+   "shortcut": {
+    "title": "Handy-Tastenkürzel",
+    "description": "Tastenkürzel für die Sprachaufnahme konfigurieren",
+    "pressKeys": "Tasten drücken...",
+    "bindings": {
+     "transcribe": {
+      "name": "Transkriptions-Tastenkürzel",
+      "description": "Das Tastenkürzel zum Aufnehmen und Transkribieren deiner Stimme."
+     },
+     "cancel": {
+      "name": "Abbrechen-Tastenkürzel",
+      "description": "Das Tastenkürzel zum Abbrechen der aktuellen Aufnahme."
+     }
+    }
+   },
+   "shortcutActivation": {
+    "title": "Verhalten der Tastenkombination",
+    "description": "Wähle aus, wie das Transkriptions-Tastenkürzel die Aufnahme startet und beendet.",
+    "options": {
+     "holdOrToggle": "Automatisch",
+     "pushToTalk": "Halten",
+     "toggle": "Umschalten"
+    },
+    "descriptions": {
+     "hold_or_toggle": "Gedrückt halten zum Aufnehmen oder antippen zum Umschalten",
+     "push_to_talk": "Nimmt auf, solange die Tastenkombination gedrückt bleibt",
+     "toggle": "Tastenkombination antippen, um die Aufnahme zu starten, erneut antippen zum Stoppen"
+    }
+   }
+  },
+  "sound": {
+   "title": "Ton",
+   "microphone": {
+    "title": "Mikrofon",
+    "description": "Bevorzugtes Mikrofon auswählen",
+    "placeholder": "Mikrofon auswählen...",
+    "loading": "Wird geladen..."
+   },
+   "channel": {
+    "title": "Eingangskanal",
+    "description": "Wähle den Eingangskanal aus, von dem aufgenommen werden soll. Verwende diese Option, wenn dein Audio-Interface mehrere Eingänge hat.",
+    "average": "Alle Kanäle mitteln",
+    "channel": "Kanal {{n}}"
+   },
+   "audioFeedback": {
+    "label": "Audio-Feedback",
+    "description": "Ton bei Start und Ende der Aufnahme abspielen"
+   },
+   "outputDevice": {
+    "title": "Ausgabegerät",
+    "description": "Bevorzugtes Audioausgabegerät für Feedback-Töne auswählen",
+    "placeholder": "Ausgabegerät auswählen...",
+    "loading": "Wird geladen..."
+   },
+   "volume": {
+    "title": "Lautstärke",
+    "description": "Lautstärke der Audio-Feedback-Töne anpassen"
+   }
+  },
+  "advanced": {
+   "groups": {
+    "app": "App",
+    "output": "Ausgabe",
+    "transcription": "Transkription",
+    "history": "Verlauf",
+    "experimental": "Experimentell"
+   },
+   "startHidden": {
+    "label": "Versteckt starten",
+    "description": "Starten, ohne das Fenster zu öffnen.",
+    "needsTray": "Erfordert das Symbol im Systembereich. Ohne das Symbol wird Handy beim Schließen des Fensters beendet."
+   },
+   "autostart": {
+    "label": "Beim Start ausführen",
+    "description": "Handy automatisch beim Anmelden starten."
+   },
+   "showTrayIcon": {
+    "label": "Taskleistensymbol anzeigen",
+    "description": "Handy-Symbol im Systembereich anzeigen. Wenn es aus ist, wird Handy beim Schließen des Fensters beendet.",
+    "descriptionMacos": "Handy-Symbol in der Menüleiste anzeigen. Wenn es aus ist, bleibt Handy im Dock."
+   },
+   "modelUnload": {
+    "title": "Modell entladen",
+    "description": "GPU/CPU-Speicher automatisch freigeben, wenn das Modell für die angegebene Zeit nicht verwendet wurde",
+    "options": {
+     "never": "Nie",
+     "immediately": "Sofort",
+     "min2": "Nach 2 Minuten",
+     "min5": "Nach 5 Minuten",
+     "min10": "Nach 10 Minuten",
+     "min15": "Nach 15 Minuten",
+     "hour1": "Nach 1 Stunde",
+     "sec15": "Nach 15 Sekunden (Debug)"
+    }
+   },
+   "clipboardHandling": {
+    "title": "Zwischenablage-Verhalten",
+    "description": "Zwischenablage nicht ändern bewahrt den aktuellen Inhalt nach der Transkription. In Zwischenablage kopieren hinterlässt das Transkriptionsergebnis in der Zwischenablage.",
+    "options": {
+     "dontModify": "Zwischenablage nicht ändern",
+     "copyToClipboard": "In Zwischenablage kopieren"
+    }
+   },
+   "autoSubmit": {
+    "title": "Automatisch absenden",
+    "description": "Sendet nach dem Einfügen von Text automatisch die ausgewählte Tastenkombination. Cmd+Enter gilt für macOS, während Windows/Linux Super+Enter verwenden.",
+    "options": {
+     "off": "Aus",
+     "enter": "Enter",
+     "cmdEnter": "Cmd+Enter",
+     "superEnter": "Super+Enter",
+     "ctrlEnter": "Ctrl+Enter"
+    }
+   },
+   "fillerWordRemoval": {
+    "title": "Füllwörter entfernen",
+    "description": "Entfernt häufige Verzögerungslaute aus Transkriptionen. Deaktivieren Sie diese Option, um sie beizubehalten."
+   },
+   "overlay": {
+    "position": {
+     "title": "Overlay-Position",
+     "description": "Visuelles Feedback-Overlay während Aufnahme und Transkription anzeigen. Unter Linux wird 'Keine' empfohlen.",
+     "options": {
+      "bottom": "Unten",
+      "top": "Oben"
+     }
+    }
+   },
+   "pasteMethod": {
+    "title": "Einfügemethode",
+    "description": "Wähle, wie Text eingefügt wird. Direkt: simuliert Tippen über Systemeingabe. Keine: überspringt Einfügen, aktualisiert nur Verlauf/Zwischenablage.",
+    "options": {
+     "clipboard": "Zwischenablage ({{modifier}}+V)",
+     "clipboardCtrlShiftV": "Zwischenablage (Strg+Umschalt+V)",
+     "clipboardShiftInsert": "Zwischenablage (Umschalt+Einfg)",
+     "direct": "Direkt",
+     "none": "Keine",
+     "externalScript": "Externes Skript"
+    }
+   }
+  },
+  "history": {
+   "title": "Verlauf",
+   "showMore": "Mehr anzeigen",
+   "showLess": "Weniger anzeigen",
+   "copyToClipboard": "Transkription in Zwischenablage kopieren",
+   "delete": "Eintrag löschen",
+   "empty": "Noch keine Transkriptionen. Starte eine Aufnahme, um deinen Verlauf aufzubauen!"
+  }
+ }
+}

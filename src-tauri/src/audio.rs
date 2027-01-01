@@ -15,6 +15,29 @@ pub fn list_input_devices() -> Vec<String> {
     devices.filter_map(|d| d.name().ok()).collect()
 }
 
+pub fn list_output_devices() -> Vec<String> {
+    let host = cpal::default_host();
+    let Ok(devices) = host.output_devices() else {
+        return Vec::new();
+    };
+    devices.filter_map(|d| d.name().ok()).collect()
+}
+
+pub fn find_output_device(host: &cpal::Host, name: Option<&str>) -> Option<cpal::Device> {
+    let target = name.map(str::trim).filter(|n| !n.is_empty());
+    if let Some(target) = target {
+        if let Ok(devices) = host.output_devices() {
+            if let Some(device) = devices
+                .into_iter()
+                .find(|d| d.name().ok().as_deref() == Some(target))
+            {
+                return Some(device);
+            }
+        }
+    }
+    host.default_output_device()
+}
+
 pub struct CaptureHandle {
     _stream: Stream,
 }
@@ -46,8 +69,7 @@ pub fn start_capture(
 
     // Pick a supported AudioNormalizer rate/channel count when possible.
     let supported_rate = matches!(rate, 16_000 | 44_100 | 48_000);
-    // CoreAudio can return other rates. Use the existing resampling path for those.
-    let norm_rate = if supported_rate || cfg!(target_os = "macos") {
+    let norm_rate = if supported_rate {
         rate
     } else {
         return Err(format!(
@@ -184,6 +206,67 @@ fn push_f32_callback(
 struct PlaybackCursor {
     pos: f64,
     done: bool,
+    paused: bool,
+}
+
+/// Shared playback position for one history recording. The audio callback
+/// advances the cursor; the UI can seek it while playing.
+#[derive(Clone)]
+pub struct PlaybackControl {
+    cursor: Arc<Mutex<PlaybackCursor>>,
+    total_samples: usize,
+}
+
+impl PlaybackControl {
+    pub fn new(total_samples: usize, start_ms: u64) -> Self {
+        let start_pos = (start_ms as f64 * 16.0).min(total_samples as f64);
+        let cursor = Arc::new(Mutex::new(PlaybackCursor {
+            pos: start_pos,
+            done: total_samples == 0 || start_pos >= total_samples as f64,
+            paused: false,
+        }));
+        Self {
+            cursor,
+            total_samples,
+        }
+    }
+
+    pub fn duration_ms(&self) -> u64 {
+        (self.total_samples as u64)
+            .saturating_mul(1000)
+            / 16_000
+    }
+
+    pub fn position_ms(&self) -> u64 {
+        let pos = self
+            .cursor
+            .lock()
+            .map(|c| c.pos.max(0.0).min(self.total_samples as f64))
+            .unwrap_or(0.0);
+        ((pos as u64).saturating_mul(1000) / 16_000).min(self.duration_ms())
+    }
+
+    pub fn seek_ms(&self, ms: u64) {
+        if let Ok(mut cursor) = self.cursor.lock() {
+            let target = (ms as f64 * 16.0).min(self.total_samples as f64);
+            cursor.pos = target;
+            cursor.done = target >= self.total_samples as f64;
+        }
+    }
+
+    pub fn set_paused(&self, paused: bool) {
+        if let Ok(mut cursor) = self.cursor.lock() {
+            cursor.paused = paused;
+        }
+    }
+
+    pub fn is_paused(&self) -> bool {
+        self.cursor.lock().map(|c| c.paused).unwrap_or(false)
+    }
+
+    pub fn is_done(&self) -> bool {
+        self.cursor.lock().map(|c| c.done).unwrap_or(true)
+    }
 }
 
 fn render_block(
@@ -201,7 +284,7 @@ fn render_block(
         }
         return;
     };
-    if stop.load(Ordering::Relaxed) {
+    if stop.load(Ordering::Relaxed) || cursor.paused {
         for i in 0..frames * channels {
             write(i, 0.0);
         }
@@ -234,19 +317,26 @@ fn render_block(
 }
 
 /// Plays 16 kHz mono samples through the default output device on a dedicated
-/// thread. Returns once the stream is running; `on_done` fires when playback
+/// thread. Returns once the stream is running; `on_progress` receives
+/// `(position_ms, duration_ms)` while playing and `on_done` fires when playback
 /// finishes or is stopped.
 pub fn play_mono_16k(
     samples: Vec<f32>,
+    output_device: Option<String>,
     stop: Arc<AtomicBool>,
+    control: PlaybackControl,
+    on_progress: Box<dyn FnMut(u64, u64) + Send + 'static>,
     on_done: Box<dyn FnOnce() + Send + 'static>,
 ) -> Result<(), String> {
     let (setup_tx, setup_rx) = std::sync::mpsc::channel::<Result<(), String>>();
+    let duration_ms = control.duration_ms();
+    let cursor = Arc::clone(&control.cursor);
     std::thread::Builder::new()
         .name("youknowasr-playback".into())
         .spawn(move || {
+            let mut on_progress = on_progress;
             let host = cpal::default_host();
-            let Some(device) = host.default_output_device() else {
+            let Some(device) = find_output_device(&host, output_device.as_deref()) else {
                 let _ = setup_tx.send(Err("no audio output device".into()));
                 return;
             };
@@ -263,7 +353,6 @@ pub fn play_mono_16k(
             let channels = config.channels.max(1) as usize;
             let ratio = 16_000.0f64 / out_rate as f64;
             let samples = Arc::new(samples);
-            let cursor = Arc::new(Mutex::new(PlaybackCursor { pos: 0.0, done: false }));
             let err_fn = |err| eprintln!("YouKnowASR playback stream error: {err}");
 
             let stream_res: Result<Stream, cpal::BuildStreamError> = match sample_format {
@@ -354,11 +443,21 @@ pub fn play_mono_16k(
                 if stop.load(Ordering::Relaxed) {
                     break;
                 }
-                let done = cursor.lock().map(|c| c.done).unwrap_or(true);
+                let (done, paused, pos) = cursor
+                    .lock()
+                    .map(|c| (c.done, c.paused, c.pos))
+                    .unwrap_or((true, false, 0.0));
                 if done {
                     break;
                 }
-                std::thread::sleep(Duration::from_millis(25));
+                if paused {
+                    std::thread::sleep(Duration::from_millis(25));
+                    continue;
+                }
+                let position_ms = ((pos.max(0.0) as u64).saturating_mul(1000) / 16_000)
+                    .min(duration_ms);
+                on_progress(position_ms, duration_ms);
+                std::thread::sleep(Duration::from_millis(40));
             }
             drop(stream);
             on_done();
@@ -366,7 +465,8 @@ pub fn play_mono_16k(
         .map_err(|e| format!("spawn playback thread: {e}"))?;
     setup_rx
         .recv_timeout(Duration::from_secs(4))
-        .map_err(|_| "audio output timed out".to_string())?
+        .map_err(|_| "audio output timed out".to_string())??;
+    Ok(())
 }
 
 /// Decode a WAV file into 16 kHz mono f32 samples using `AudioNormalizer`.

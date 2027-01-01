@@ -1,10 +1,8 @@
-use crate::live_typer::LiveTyper;
 use crate::settings::{self, AppSettings};
 use serde::Serialize;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 use youknowasr_core::catalog::Catalog;
 use youknowasr_core::process_worker::{ProcessWorker, ProcessWorkerConfig};
 
@@ -41,6 +39,7 @@ pub struct UpdateState {
 pub struct HistoryPlayback {
     pub id: u64,
     pub stop: Arc<AtomicBool>,
+    pub control: crate::audio::PlaybackControl,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -62,7 +61,7 @@ pub struct StatusSnapshot {
     pub worker_alive: bool,
     pub worker_pid: Option<u32>,
     pub installed_languages: Vec<String>,
-    pub vad_installed: bool,
+    pub required_installed: bool,
     pub lid_installed: bool,
     pub active_pack_id: Option<String>,
     pub active_language: String,
@@ -77,7 +76,6 @@ pub struct ActiveDictation {
     pub language: String,
     pub cancel_requested: bool,
     pub audio_stop: Arc<AtomicBool>,
-    pub live_typer_gen: Option<u64>,
     /// 16 kHz mono samples captured for this dictation, kept for history audio.
     pub audio: Arc<Mutex<Vec<f32>>>,
 }
@@ -88,7 +86,6 @@ pub struct AppState {
     pub worker: Arc<ProcessWorker>,
     pub phase: Mutex<SessionPhase>,
     pub active: Mutex<Option<ActiveDictation>>,
-    pub live_typer: Mutex<LiveTyper>,
     pub pill_generation: AtomicU64,
     pub overlay_size: Mutex<(f64, f64)>,
     pub download_cancels: Mutex<HashMap<String, Arc<AtomicBool>>>,
@@ -101,7 +98,6 @@ pub struct AppState {
     pub update_state: Mutex<UpdateState>,
     pub update_checking: AtomicBool,
     pub update_downloading: AtomicBool,
-    pub hold_active: AtomicBool,
 }
 
 impl AppState {
@@ -131,7 +127,7 @@ impl AppState {
         let worker_cfg = ProcessWorkerConfig {
             executable: exe,
             args: vec!["--youknowasr-worker".into()],
-            idle_timeout: Some(Duration::from_secs(settings.idle_unload_secs)),
+            idle_timeout: settings::model_unload_duration(&settings.model_unload_timeout),
             threads: settings.threads,
             low_cpu: settings.low_cpu,
         };
@@ -145,7 +141,6 @@ impl AppState {
             worker,
             phase: Mutex::new(SessionPhase::Idle),
             active: Mutex::new(None),
-            live_typer: Mutex::new(LiveTyper::new()),
             pill_generation: AtomicU64::new(0),
             overlay_size: Mutex::new(initial_overlay_size),
             download_cancels: Mutex::new(HashMap::new()),
@@ -161,7 +156,6 @@ impl AppState {
             }),
             update_checking: AtomicBool::new(false),
             update_downloading: AtomicBool::new(false),
-            hold_active: AtomicBool::new(false),
         })
     }
 
@@ -175,7 +169,7 @@ impl AppState {
             worker_alive: pid.is_some(),
             worker_pid: pid,
             installed_languages: self.catalog.installed_languages(&mdir),
-            vad_installed: self
+            required_installed: self
                 .catalog
                 .verified_asset_path("silero-vad", &mdir)
                 .is_ok(),
@@ -204,28 +198,6 @@ impl AppState {
     pub fn catalog_view(&self) -> Vec<CatalogItemView> {
         let mdir = settings::models_dir();
         let mut out = Vec::new();
-        for asset in &self.catalog.required_assets {
-            out.push(CatalogItemView {
-                id: asset.id.clone(),
-                kind: "required".into(),
-                display_name: asset.id.clone(),
-                filename: asset.filename.clone(),
-                languages: Vec::new(),
-                bytes: asset.bytes,
-                installed: self.catalog.verified_asset_path(&asset.id, &mdir).is_ok(),
-            });
-        }
-        for asset in &self.catalog.optional_assets {
-            out.push(CatalogItemView {
-                id: asset.id.clone(),
-                kind: "optional".into(),
-                display_name: asset.id.clone(),
-                filename: asset.filename.clone(),
-                languages: Vec::new(),
-                bytes: asset.bytes,
-                installed: self.catalog.verified_asset_path(&asset.id, &mdir).is_ok(),
-            });
-        }
         for pack in &self.catalog.packs {
             out.push(CatalogItemView {
                 id: pack.id.clone(),

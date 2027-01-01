@@ -5,7 +5,6 @@ use std::fs;
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-const MAX_ENTRIES: usize = 2000;
 const AUDIO_SAMPLE_RATE: u32 = 16_000;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -36,34 +35,39 @@ fn audio_path_for(id: u64) -> PathBuf {
     audio_dir().join(format!("{id}.wav"))
 }
 
-/// Drops entries (and their recordings) older than the retention window:
-/// "day" (24 h), "week" (7 days), "month" (30 days), or "forever".
-pub fn prune_history(retention: &str) {
+/// Drops entries (and their recordings) outside the retention window and
+/// beyond the history limit.
+pub fn prune_history(retention: &str, limit: usize) {
     let max_age_ms: Option<u64> = match retention {
-        "day" => Some(24 * 60 * 60 * 1000),
-        "week" => Some(7 * 24 * 60 * 60 * 1000),
-        "month" => Some(30 * 24 * 60 * 60 * 1000),
+        "days3" | "day" => Some(3 * 24 * 60 * 60 * 1000),
+        "weeks2" | "week" => Some(14 * 24 * 60 * 60 * 1000),
+        "months3" | "month" => Some(90 * 24 * 60 * 60 * 1000),
         _ => None,
     };
-    let Some(max_age_ms) = max_age_ms else {
-        return;
-    };
-    let now_ms = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis() as u64)
-        .unwrap_or(0);
-    let cutoff = now_ms.saturating_sub(max_age_ms);
     let mut entries = load_history();
     let before = entries.len();
     let mut removed = Vec::new();
-    entries.retain(|entry| {
-        if entry.timestamp_ms >= cutoff {
-            true
-        } else {
-            removed.push(entry.clone());
-            false
+    if let Some(max_age_ms) = max_age_ms {
+        let now_ms = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_millis() as u64)
+            .unwrap_or(0);
+        let cutoff = now_ms.saturating_sub(max_age_ms);
+        entries.retain(|entry| {
+            if entry.timestamp_ms >= cutoff {
+                true
+            } else {
+                removed.push(entry.clone());
+                false
+            }
+        });
+    }
+    let limit = limit.max(1);
+    while entries.len() > limit {
+        if let Some(dropped) = entries.pop() {
+            removed.push(dropped);
         }
-    });
+    }
     if entries.len() != before {
         for entry in &removed {
             remove_audio(entry);
@@ -119,6 +123,7 @@ fn remove_audio(entry: &HistoryEntry) {
 pub fn append_history(
     enabled: bool,
     retention: &str,
+    limit: usize,
     language: &str,
     source: &str,
     text: &str,
@@ -128,7 +133,7 @@ pub fn append_history(
     if !enabled || text.trim().is_empty() {
         return Ok(());
     }
-    prune_history(retention);
+    prune_history(retention, limit);
     let mut entries = load_history();
     let now_ms = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -159,7 +164,8 @@ pub fn append_history(
             words: words.to_vec(),
         },
     );
-    while entries.len() > MAX_ENTRIES {
+    let limit = limit.max(1);
+    while entries.len() > limit {
         if let Some(dropped) = entries.pop() {
             remove_audio(&dropped);
         }
@@ -236,4 +242,39 @@ pub fn read_audio(id: u64) -> Result<Vec<u8>, String> {
         return Err("This entry has no saved recording.".into());
     }
     fs::read(audio_path_for(id)).map_err(|e| format!("read history audio: {e}"))
+}
+
+
+/// Approximates per-word timings for a streaming dictation when the worker
+/// did not provide word timestamps, spreading words across the recording.
+pub fn approximate_words(text: &str, duration_ms: u64) -> Vec<TimedWord> {
+    let tokens: Vec<&str> = text.split_whitespace().collect();
+    if tokens.is_empty() {
+        return Vec::new();
+    }
+    let total_weight: usize = tokens
+        .iter()
+        .map(|t| t.chars().filter(|c| c.is_alphanumeric()).count().max(1))
+        .sum();
+    let total_ms = duration_ms.max(tokens.len() as u64 * 180);
+    let mut out = Vec::with_capacity(tokens.len());
+    let mut cursor = 0.0_f64;
+    for (i, token) in tokens.iter().enumerate() {
+        let weight = token.chars().filter(|c| c.is_alphanumeric()).count().max(1);
+        let span = total_ms as f64 * weight as f64 / total_weight as f64;
+        let start = cursor.round() as u64;
+        let end = if i + 1 == tokens.len() {
+            total_ms
+        } else {
+            (cursor + span).round() as u64
+        };
+        out.push(TimedWord {
+            text: (*token).to_string(),
+            start_ms: start.min(total_ms),
+            end_ms: end.min(total_ms).max(start),
+            join: false,
+        });
+        cursor += span;
+    }
+    out
 }

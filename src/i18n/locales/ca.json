@@ -1,0 +1,191 @@
+{
+ "sidebar": {
+  "general": "General",
+  "models": "Models",
+  "advanced": "Avançat",
+  "postProcessing": "Postprocessament",
+  "history": "Historial",
+  "debug": "Depuració",
+  "about": "Quant a"
+ },
+ "common": {
+  "playbackPosition": "Posició de reproducció",
+  "resetSetting": "Restableix {{setting}} al valor predeterminat",
+  "loading": "S'està carregant...",
+  "delete": "Suprimeix",
+  "close": "Tanca",
+  "open": "Obre",
+  "copy": "Copia",
+  "clear": "Neteja",
+  "noOptionsFound": "No s'ha trobat cap opció"
+ },
+ "tray": {
+  "settings": "Configuració...",
+  "checkUpdates": "Comprova si hi ha actualitzacions...",
+  "copyLastTranscript": "Copia l'última transcripció",
+  "unloadModel": "Allibera el model de la memòria",
+  "model": "Model",
+  "quit": "Surt",
+  "cancel": "Cancel·la",
+  "secureInputWarning": "⚠ Dreceres blocades per l'entrada segura",
+  "language": "Llengua",
+  "autoLanguage": "Automàtica",
+  "otherLanguages": "Altres llengües"
+ },
+ "appLanguage": {
+  "title": "Llengua de l'aplicació",
+  "description": "Canvia la llengua de la interfície del Handy"
+ },
+ "settings": {
+  "general": {
+   "shortcut": {
+    "title": "Dreceres del Handy",
+    "description": "Configura les dreceres de teclat per iniciar l'enregistrament de veu per a la transcripció",
+    "pressKeys": "Premeu les tecles...",
+    "bindings": {
+     "transcribe": {
+      "name": "Drecera de transcripció",
+      "description": "La drecera de teclat per enregistrar i transcriure la vostra veu."
+     },
+     "cancel": {
+      "name": "Drecera de cancel·lació",
+      "description": "La drecera de teclat per cancel·lar l'enregistrament actual."
+     }
+    }
+   },
+   "shortcutActivation": {
+    "title": "Comportament de la drecera",
+    "description": "Trieu com la drecera de transcripció inicia i atura l'enregistrament.",
+    "options": {
+     "holdOrToggle": "Automàtic",
+     "pushToTalk": "Mantén premuda",
+     "toggle": "Commuta"
+    },
+    "descriptions": {
+     "hold_or_toggle": "Manteniu-la premuda per enregistrar o feu una pulsació breu per iniciar o aturar l'enregistrament",
+     "push_to_talk": "Enregistreu mentre manteniu premuda la drecera",
+     "toggle": "Premeu la drecera per iniciar l'enregistrament i torneu-la a prémer per aturar-lo"
+    }
+   }
+  },
+  "sound": {
+   "title": "So",
+   "microphone": {
+    "title": "Micròfon",
+    "description": "Selecciona el micròfon preferit",
+    "placeholder": "Seleccionaun micròfon...",
+    "loading": "S'està carregant..."
+   },
+   "channel": {
+    "title": "Canal d'entrada",
+    "description": "Seleccioneu el canal d'entrada des del qual voleu enregistrar. Feu servir aquesta opció si la interfície d'àudio té diverses entrades.",
+    "average": "Fes la mitjana de tots els canals",
+    "channel": "Canal {{n}}"
+   },
+   "audioFeedback": {
+    "label": "Avisos sonors",
+    "description": "Reprodueix un so quan s'inicia i s'atura l'enregistrament"
+   },
+   "outputDevice": {
+    "title": "Dispositiu de sortida",
+    "description": "Selecciona el dispositiu de sortida d'àudio preferit per als avisos sonors",
+    "placeholder": "Selecciona un dispositiu de sortida...",
+    "loading": "S'està carregant..."
+   },
+   "volume": {
+    "title": "Volum",
+    "description": "Ajusta el volum dels avisos sonors"
+   }
+  },
+  "advanced": {
+   "groups": {
+    "app": "Aplicació",
+    "output": "Sortida",
+    "transcription": "Transcripció",
+    "history": "Historial",
+    "experimental": "Experimental"
+   },
+   "startHidden": {
+    "label": "Inicia ocult",
+    "description": "Inicia sense obrir la finestra.",
+    "needsTray": "Cal la icona de la safata del sistema. Sense ella, tancar la finestra surt de Handy."
+   },
+   "autostart": {
+    "label": "Inicia en entrar a la sessió",
+    "description": "Inicia automàticament el Handy quan entreu a la sessió de l'ordinador."
+   },
+   "showTrayIcon": {
+    "label": "Mostra la icona a la safata",
+    "description": "Mostra la icona de Handy a la safata del sistema. Quan està desactivada, tancar la finestra surt de Handy.",
+    "descriptionMacos": "Mostra la icona de Handy a la barra de menús. Quan està desactivada, Handy es queda al Dock."
+   },
+   "modelUnload": {
+    "title": "Allibera el model de la memòria",
+    "description": "Allibera automàticament la memòria de la GPU i de la CPU quan el model no s'ha utilitzat durant el temps especificat",
+    "options": {
+     "never": "Mai",
+     "immediately": "Immediatament",
+     "min2": "Al cap de 2 minuts",
+     "min5": "Al cap de 5 minuts",
+     "min10": "Al cap de 10 minuts",
+     "min15": "Al cap de 15 minuts",
+     "hour1": "Al cap d'1 hora",
+     "sec15": "Al cap de 15 segons (depuració)"
+    }
+   },
+   "clipboardHandling": {
+    "title": "Gestió del porta-retalls",
+    "description": "«No modifiqueu el porta-retalls» conserva el contingut actual del porta-retalls després de la transcripció. «Copieu al porta-retalls» hi deixa el resultat de la transcripció després d'enganxar-lo.",
+    "options": {
+     "dontModify": "No modifiqueu el porta-retalls",
+     "copyToClipboard": "Copia al porta-retalls"
+    }
+   },
+   "autoSubmit": {
+    "title": "Enviament automàtic",
+    "description": "Envia automàticament la combinació de tecles seleccionada després d'inserir el text. S'utilitza Cmd+Enter al macOS i Super+Enter al Windows i al Linux.",
+    "options": {
+     "off": "Desactivat",
+     "enter": "Enter",
+     "cmdEnter": "Cmd+Enter",
+     "superEnter": "Super+Enter",
+     "ctrlEnter": "Ctrl+Enter"
+    }
+   },
+   "fillerWordRemoval": {
+    "title": "Elimina les falques",
+    "description": "Elimina les expressions de vacil·lació habituals de les transcripcions. Desactiveu aquesta opció per conservar-les."
+   },
+   "overlay": {
+    "position": {
+     "title": "Posició de la finestra superposada",
+     "description": "On apareix la finestra superposada a la pantalla durant l'enregistrament i la transcripció.",
+     "options": {
+      "bottom": "A baix",
+      "top": "A dalt"
+     }
+    }
+   },
+   "pasteMethod": {
+    "title": "Mètode d'enganxament",
+    "description": "Trieu com s'insereix el text. Directe: simula l'escriptura mitjançant l'entrada del sistema. Cap: no enganxa el text, només actualitza l'historial i el porta-retalls.",
+    "options": {
+     "clipboard": "Porta-retalls ({{modifier}}+V)",
+     "clipboardCtrlShiftV": "Porta-retalls (Ctrl+Maj+V)",
+     "clipboardShiftInsert": "Porta-retalls (Maj+Insert)",
+     "direct": "Directe",
+     "none": "Cap",
+     "externalScript": "Script extern"
+    }
+   }
+  },
+  "history": {
+   "title": "Historial",
+   "showMore": "Mostra'n més",
+   "showLess": "Mostra'n menys",
+   "copyToClipboard": "Copia la transcripció al porta-retalls",
+   "delete": "Suprimeix l'entrada",
+   "empty": "Encara no hi ha transcripcions. Comenceu a enregistrar per crear l'historial!"
+  }
+ }
+}

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { Keyboard, X } from "lucide-react";
 import Tooltip from "./Tooltip";
+import { useT } from "../i18n";
 
 const MODIFIER_CODE_TO_NAME: Record<string, string> = {
   ControlLeft: "Ctrl",
@@ -29,13 +30,6 @@ const MODIFIER_KEY_TO_NAME: Record<string, string> = {
 
 const MOD_ORDER = ["Ctrl", "Alt", "Shift", "Super"] as const;
 
-const MOD_LABELS: Record<string, string> = {
-  Ctrl: "Ctrl",
-  Alt: "Alt",
-  Shift: "Shift",
-  Super: "Meta / Win",
-};
-
 function codeToAcceleratorKey(code: string): string | null {
   if (/^Key[A-Z]$/.test(code)) return code.slice(3);
   if (/^Digit[0-9]$/.test(code)) return code.slice(5);
@@ -43,6 +37,7 @@ function codeToAcceleratorKey(code: string): string | null {
   if (/^Numpad[0-9]$/.test(code)) return code;
   const direct = new Set([
     "Space",
+    "Escape",
     "Enter",
     "Tab",
     "Backspace",
@@ -79,6 +74,7 @@ function codeToAcceleratorKey(code: string): string | null {
 const DISPLAY_MAP: Record<string, string> = {
   Super: "Meta",
   Meta: "Meta",
+  Escape: "Esc",
   Backquote: "`",
   Backslash: "\\",
   BracketLeft: "[",
@@ -97,38 +93,11 @@ const DISPLAY_MAP: Record<string, string> = {
 };
 
 function formatDisplay(accel: string): string {
-  if (!accel.trim()) return "None";
+  if (!accel.trim()) return "";
   return accel
     .split("+")
     .map((part) => DISPLAY_MAP[part] ?? part)
     .join(" + ");
-}
-
-function splitAccel(accel: string): { mods: string[]; key: string | null } {
-  const parts = accel
-    .split("+")
-    .map((p) => p.trim())
-    .filter(Boolean);
-  if (parts.length === 0) return { mods: [], key: null };
-  const mods: string[] = [];
-  let key: string | null = null;
-  for (const part of parts) {
-    const low = part.toLowerCase();
-    if (low === "ctrl" || low === "control") mods.push("Ctrl");
-    else if (low === "alt" || low === "option") mods.push("Alt");
-    else if (low === "shift") mods.push("Shift");
-    else if (
-      low === "super" ||
-      low === "meta" ||
-      low === "win" ||
-      low === "windows" ||
-      low === "cmd" ||
-      low === "command"
-    )
-      mods.push("Super");
-    else key = part;
-  }
-  return { mods: MOD_ORDER.filter((m) => mods.includes(m)), key };
 }
 
 function collectModifiers(e: KeyboardEvent, tracked: Set<string>): string[] {
@@ -150,10 +119,13 @@ function collectModifiers(e: KeyboardEvent, tracked: Set<string>): string[] {
 export default function ShortcutRecorder({
   value,
   onSave,
+  allowEscape = false,
 }: {
   value: string;
   onSave: (shortcut: string) => Promise<void>;
+  allowEscape?: boolean;
 }) {
+  const { t } = useT();
   const [recording, setRecording] = useState(false);
   const [heldMods, setHeldMods] = useState<string[]>([]);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -168,7 +140,7 @@ export default function ShortcutRecorder({
     try {
       await invoke("set_shortcut_paused", { paused: false });
     } catch {
-      // ignore if app is closing
+      // ignore
     }
   };
 
@@ -178,27 +150,9 @@ export default function ShortcutRecorder({
     try {
       await invoke("set_shortcut_paused", { paused: true });
     } catch {
-      // proceed even if pausing failed
+      // proceed
     }
     setRecording(true);
-  };
-
-  const toggleModifier = async (mod: string) => {
-    const parsed = splitAccel(value);
-    const has = parsed.mods.includes(mod);
-    const nextMods = MOD_ORDER.filter((m) =>
-      m === mod ? !has : parsed.mods.includes(m),
-    );
-    if (!parsed.key) {
-      setHeldMods(nextMods);
-      pressedModsRef.current = new Set(nextMods);
-      if (!recording) {
-        await startRecording();
-      }
-      return;
-    }
-    const accel = [...nextMods, parsed.key].join("+");
-    await onSave(accel);
   };
 
   useEffect(() => {
@@ -217,7 +171,7 @@ export default function ShortcutRecorder({
       }
 
       const mods = collectModifiers(e, pressedModsRef.current);
-      if (e.code === "Escape" && mods.length === 0) {
+      if (e.code === "Escape" && mods.length === 0 && !allowEscape) {
         void stopRecording();
         return;
       }
@@ -268,9 +222,8 @@ export default function ShortcutRecorder({
       window.removeEventListener("keyup", handleKeyUp, true);
       window.removeEventListener("mousedown", handlePointerDown, true);
     };
-  }, [recording, onSave]);
+  }, [recording, onSave, allowEscape]);
 
-  // Ensure global shortcut is never left paused if the user switches tabs mid-capture.
   useEffect(() => {
     return () => {
       if (recordingRef.current) {
@@ -279,71 +232,52 @@ export default function ShortcutRecorder({
     };
   }, []);
 
-  const currentMods = recording ? heldMods : splitAccel(value).mods;
   const preview =
     heldMods.length > 0
       ? `${heldMods.map((m) => DISPLAY_MAP[m] ?? m).join(" + ")} + …`
-      : "Press keys… (Esc to cancel)";
+      : allowEscape
+        ? "Press keys…"
+        : t("common.pressKeys");
 
   return (
-    <div ref={containerRef} className="flex flex-col items-end gap-1.5">
-      <div className="flex items-center gap-2">
+    <div ref={containerRef} className="flex items-center gap-2">
+      <button
+        type="button"
+        onClick={() => void (recording ? stopRecording() : startRecording())}
+        className={`flex min-w-[170px] items-center justify-center gap-2 rounded-lg border px-3 py-1.5 font-mono text-xs transition ${
+          recording
+            ? "border-sky-400/70 bg-sky-500/10 text-sky-200 shadow-[0_0_0_2px_rgba(56,189,248,0.18)]"
+            : "border-zinc-700 bg-[#0b0c0e] text-zinc-100 hover:border-zinc-500"
+        }`}
+        aria-label="Shortcut recorder. Click and press your shortcut keys"
+      >
+        <Keyboard className="h-3.5 w-3.5 shrink-0 opacity-70" />
+        <span>
+          {recording ? preview : formatDisplay(value) || t("common.notSet")}
+        </span>
+      </button>
+      {recording ? (
         <button
           type="button"
-          onClick={() => void (recording ? stopRecording() : startRecording())}
-          className={`flex min-w-[190px] items-center justify-center gap-2 rounded-lg border px-3 py-1.5 font-mono text-xs transition ${
-            recording
-              ? "border-sky-400/70 bg-sky-500/10 text-sky-200 shadow-[0_0_0_2px_rgba(56,189,248,0.18)]"
-              : "border-zinc-700 bg-[#0b0c0e] text-zinc-100 hover:border-zinc-500"
-          }`}
-          aria-label="Shortcut recorder. Click and press your shortcut keys"
+          onClick={() => void stopRecording()}
+          className="rounded-lg border border-zinc-700 px-2.5 py-1.5 text-xs text-zinc-300 hover:bg-zinc-800"
         >
-          <Keyboard className="h-3.5 w-3.5 shrink-0 opacity-70" />
-          <span>{recording ? preview : formatDisplay(value)}</span>
+          {t("common.cancel")}
         </button>
-        {recording ? (
-          <button
-            type="button"
-            onClick={() => void stopRecording()}
-            className="rounded-lg border border-zinc-700 px-2.5 py-1.5 text-xs text-zinc-300 hover:bg-zinc-800"
-          >
-            Cancel
-          </button>
-        ) : (
-          value && (
-            <Tooltip text="Clear shortcut">
-              <button
-                type="button"
-                onClick={() => void onSave("")}
-                aria-label="Clear shortcut"
-                className="rounded-lg border border-zinc-800 p-1.5 text-zinc-400 hover:border-zinc-600 hover:text-zinc-200"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            </Tooltip>
-          )
-        )}
-      </div>
-      <div className="flex flex-wrap justify-end gap-1">
-        {MOD_ORDER.map((mod) => {
-          const active = currentMods.includes(mod);
-          return (
+      ) : (
+        value && (
+          <Tooltip text={t("common.clearShortcut")}>
             <button
-              key={mod}
               type="button"
-              onClick={() => void toggleModifier(mod)}
-              className={`rounded border px-1.5 py-0.5 text-[10px] font-medium transition ${
-                active
-                  ? "border-sky-400/60 bg-sky-500/20 text-sky-200"
-                  : "border-zinc-800 bg-[#0b0c0e] text-zinc-500 hover:border-zinc-600 hover:text-zinc-300"
-              }`}
-              aria-label={`Toggle ${MOD_LABELS[mod]}`}
+              onClick={() => void onSave("")}
+              aria-label={t("common.clearShortcut")}
+              className="rounded-lg border border-zinc-800 p-1.5 text-zinc-400 hover:border-zinc-600 hover:text-zinc-200"
             >
-              {MOD_LABELS[mod]}
+              <X className="h-3.5 w-3.5" />
             </button>
-          );
-        })}
-      </div>
+          </Tooltip>
+        )
+      )}
     </div>
   );
 }

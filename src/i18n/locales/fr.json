@@ -1,0 +1,191 @@
+{
+ "sidebar": {
+  "general": "Général",
+  "models": "Modèles",
+  "advanced": "Avancé",
+  "postProcessing": "Post-traitement",
+  "history": "Historique",
+  "debug": "Débogage",
+  "about": "À propos"
+ },
+ "common": {
+  "playbackPosition": "Position de lecture",
+  "resetSetting": "Rétablir la valeur par défaut de {{setting}}",
+  "loading": "Chargement...",
+  "delete": "Supprimer",
+  "close": "Fermer",
+  "open": "Ouvrir",
+  "copy": "Copier",
+  "clear": "Effacer",
+  "noOptionsFound": "Aucune option trouvée"
+ },
+ "tray": {
+  "settings": "Paramètres...",
+  "checkUpdates": "Rechercher des mises à jour...",
+  "copyLastTranscript": "Copier la dernière transcription",
+  "unloadModel": "Décharger le modèle",
+  "model": "Modèle",
+  "quit": "Quitter",
+  "cancel": "Annuler",
+  "secureInputWarning": "⚠ Raccourcis bloqués par Secure Input",
+  "language": "Langue",
+  "autoLanguage": "Automatique",
+  "otherLanguages": "Autres langues"
+ },
+ "appLanguage": {
+  "title": "Langue de l'application",
+  "description": "Changer la langue de l'interface de Handy"
+ },
+ "settings": {
+  "general": {
+   "shortcut": {
+    "title": "Raccourcis Handy",
+    "description": "Configurer les raccourcis clavier pour déclencher l'enregistrement de la reconnaissance vocale",
+    "pressKeys": "Appuyez sur les touches...",
+    "bindings": {
+     "transcribe": {
+      "name": "Raccourci de Transcription",
+      "description": "Le raccourci clavier pour enregistrer et transcrire votre voix."
+     },
+     "cancel": {
+      "name": "Raccourci d'Annulation",
+      "description": "Le raccourci clavier pour annuler l'enregistrement en cours."
+     }
+    }
+   },
+   "shortcutActivation": {
+    "title": "Comportement du raccourci",
+    "description": "Choisissez comment le raccourci de transcription démarre et arrête l’enregistrement.",
+    "options": {
+     "holdOrToggle": "Auto",
+     "pushToTalk": "Maintenir",
+     "toggle": "Basculer"
+    },
+    "descriptions": {
+     "hold_or_toggle": "Maintenez pour enregistrer ou appuyez brièvement pour basculer",
+     "push_to_talk": "Enregistre tant que le raccourci est maintenu",
+     "toggle": "Appuyez sur le raccourci pour démarrer l'enregistrement, appuyez à nouveau pour arrêter"
+    }
+   }
+  },
+  "sound": {
+   "title": "Son",
+   "microphone": {
+    "title": "Microphone",
+    "description": "Sélectionnez votre périphérique d'entrée audio",
+    "placeholder": "Sélectionner un microphone...",
+    "loading": "Chargement..."
+   },
+   "channel": {
+    "title": "Canal d’entrée",
+    "description": "Sélectionnez le canal d’entrée à enregistrer. Utilisez cette option si votre interface audio possède plusieurs entrées.",
+    "average": "Moyenne de tous les canaux",
+    "channel": "Canal {{n}}"
+   },
+   "audioFeedback": {
+    "label": "Signal sonore",
+    "description": "Jouer un son au début et à la fin de l'enregistrement"
+   },
+   "outputDevice": {
+    "title": "Périphérique de sortie",
+    "description": "Sélectionnez votre périphérique de sortie audio pour le signal sonore",
+    "placeholder": "Sélectionner un périphérique de sortie...",
+    "loading": "Chargement..."
+   },
+   "volume": {
+    "title": "Volume",
+    "description": "Ajuster le volume du signal sonore"
+   }
+  },
+  "advanced": {
+   "groups": {
+    "app": "Application",
+    "output": "Sortie",
+    "transcription": "Transcription",
+    "history": "Historique",
+    "experimental": "Expérimental"
+   },
+   "startHidden": {
+    "label": "Démarrer masqué",
+    "description": "Démarrer sans ouvrir la fenêtre.",
+    "needsTray": "Nécessite l'icône de la zone de notification. Sans elle, fermer la fenêtre quitte Handy."
+   },
+   "autostart": {
+    "label": "Lancer au démarrage",
+    "description": "Démarrer automatiquement Handy lorsque vous vous connectez à votre ordinateur."
+   },
+   "showTrayIcon": {
+    "label": "Afficher l'icône de la barre",
+    "description": "Afficher l'icône de Handy dans la zone de notification. Si elle est désactivée, fermer la fenêtre quitte Handy.",
+    "descriptionMacos": "Afficher l'icône de Handy dans la barre des menus. Si elle est désactivée, Handy reste dans le Dock."
+   },
+   "modelUnload": {
+    "title": "Décharger le modèle",
+    "description": "Libérer automatiquement la mémoire GPU/CPU lorsque le modèle n'a pas été utilisé pendant le temps spécifié",
+    "options": {
+     "never": "Jamais",
+     "immediately": "Immédiatement",
+     "min2": "Après 2 minutes",
+     "min5": "Après 5 minutes",
+     "min10": "Après 10 minutes",
+     "min15": "Après 15 minutes",
+     "hour1": "Après 1 heure",
+     "sec15": "Après 15 secondes (Débogage)"
+    }
+   },
+   "clipboardHandling": {
+    "title": "Gestion du presse-papiers",
+    "description": "Ne pas modifier le presse-papiers préserve le contenu actuel de votre presse-papiers après la transcription. Copier dans le presse-papiers laisse le résultat de la transcription dans votre presse-papiers après le collage.",
+    "options": {
+     "dontModify": "Ne pas modifier le presse-papiers",
+     "copyToClipboard": "Copier dans le presse-papiers"
+    }
+   },
+   "autoSubmit": {
+    "title": "Envoi automatique",
+    "description": "Envoie automatiquement la combinaison de touches sélectionnée après l'insertion du texte. Cmd+Enter s'applique sur macOS, tandis que Windows/Linux utilisent Super+Enter.",
+    "options": {
+     "off": "Désactivé",
+     "enter": "Entrée",
+     "cmdEnter": "Cmd+Entrée",
+     "superEnter": "Super+Entrée",
+     "ctrlEnter": "Ctrl+Entrée"
+    }
+   },
+   "fillerWordRemoval": {
+    "title": "Supprimer les mots de remplissage",
+    "description": "Supprime les hésitations courantes des transcriptions. Désactivez cette option pour les conserver."
+   },
+   "overlay": {
+    "position": {
+     "title": "Position de la fenêtre d'enregistrement",
+     "description": "Afficher un retour visuel pendant l'enregistrement et la transcription. Sur Linux, 'Aucune' est recommandé.",
+     "options": {
+      "bottom": "Bas",
+      "top": "Haut"
+     }
+    }
+   },
+   "pasteMethod": {
+    "title": "Méthode de collage",
+    "description": "Choisissez comment le texte est inséré. Direct : simule la frappe via l'entrée système. Aucun : ignore le collage, met uniquement à jour l'historique/presse-papiers.",
+    "options": {
+     "clipboard": "Presse-papiers ({{modifier}}+V)",
+     "clipboardCtrlShiftV": "Presse-papiers (Ctrl+Shift+V)",
+     "clipboardShiftInsert": "Presse-papiers (Shift+Insert)",
+     "direct": "Direct",
+     "none": "Aucun",
+     "externalScript": "Script externe"
+    }
+   }
+  },
+  "history": {
+   "title": "Historique",
+   "showMore": "Afficher plus",
+   "showLess": "Afficher moins",
+   "copyToClipboard": "Copier la transcription dans le presse-papiers",
+   "delete": "Supprimer l'entrée",
+   "empty": "Pas encore de transcriptions. Commencez à enregistrer pour créer votre historique !"
+  }
+ }
+}

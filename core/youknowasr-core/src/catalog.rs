@@ -315,8 +315,8 @@ mod tests {
     fn official_catalog_is_pinned_and_tinyasr_only() {
         let catalog = Catalog::official().unwrap();
         assert_eq!(catalog.packs.len(), 38);
-        assert_eq!(catalog.required_assets.len(), 2);
-        assert_eq!(catalog.optional_assets.len(), 1);
+        assert_eq!(catalog.required_assets.len(), 3);
+        assert!(catalog.optional_assets.is_empty());
         assert!(
             catalog
                 .packs

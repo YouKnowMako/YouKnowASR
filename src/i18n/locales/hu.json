@@ -1,0 +1,191 @@
+{
+ "sidebar": {
+  "general": "Általános",
+  "models": "Modellek",
+  "advanced": "Speciális",
+  "postProcessing": "Utófeldolgozás",
+  "history": "Előzmények",
+  "debug": "Hibakeresés",
+  "about": "Névjegy"
+ },
+ "common": {
+  "playbackPosition": "Lejátszási pozíció",
+  "resetSetting": "Alapértelmezés visszaállítása: {{setting}}",
+  "loading": "Betöltés...",
+  "delete": "Törlés",
+  "close": "Bezárás",
+  "open": "Megnyitás",
+  "copy": "Másolás",
+  "clear": "Törlés",
+  "noOptionsFound": "Nem található lehetőség"
+ },
+ "tray": {
+  "settings": "Beállítások...",
+  "checkUpdates": "Frissítések keresése...",
+  "copyLastTranscript": "Utolsó átirat másolása",
+  "unloadModel": "Modell eltávolítása a memóriából",
+  "model": "Modell",
+  "quit": "Kilépés",
+  "cancel": "Mégse",
+  "secureInputWarning": "⚠ A Biztonságos bevitel letiltotta a billentyűparancsokat",
+  "language": "Nyelv",
+  "autoLanguage": "Automatikus",
+  "otherLanguages": "További nyelvek"
+ },
+ "appLanguage": {
+  "title": "Az alkalmazás nyelve",
+  "description": "A Handy felületének nyelve"
+ },
+ "settings": {
+  "general": {
+   "shortcut": {
+    "title": "Handy billentyűparancsok",
+    "description": "Állítsd be a billentyűparancsokat, amelyek elindítják a beszédfelvételt és az átírást",
+    "pressKeys": "Nyomd meg a billentyűket...",
+    "bindings": {
+     "transcribe": {
+      "name": "Átírás billentyűparancsa",
+      "description": "Billentyűparancs a hangod rögzítéséhez és átírásához."
+     },
+     "cancel": {
+      "name": "Megszakítás billentyűparancsa",
+      "description": "Billentyűparancs az aktuális felvétel megszakításához."
+     }
+    }
+   },
+   "shortcutActivation": {
+    "title": "Billentyűparancs működése",
+    "description": "Válaszd ki, hogyan indítja és állítja le a felvételt az átírás billentyűparancsa.",
+    "options": {
+     "holdOrToggle": "Automatikus",
+     "pushToTalk": "Nyomva tartás",
+     "toggle": "Koppintás"
+    },
+    "descriptions": {
+     "hold_or_toggle": "Tartsd nyomva a felvételhez, vagy koppints az indításhoz és a leállításhoz",
+     "push_to_talk": "Addig rögzít, amíg nyomva tartod a billentyűparancsot",
+     "toggle": "Koppints a billentyűparancsra a felvétel indításához, és újra a leállításához"
+    }
+   }
+  },
+  "sound": {
+   "title": "Hang",
+   "microphone": {
+    "title": "Mikrofon",
+    "description": "Válaszd ki a használni kívánt mikrofont",
+    "placeholder": "Mikrofon kiválasztása...",
+    "loading": "Betöltés..."
+   },
+   "channel": {
+    "title": "Bemeneti csatorna",
+    "description": "Válaszd ki, melyik bemeneti csatornáról történjen a felvétel. Akkor hasznos, ha a hangkártyádnak több bemenete van.",
+    "average": "Az összes csatorna átlaga",
+    "channel": "{{n}}. csatorna"
+   },
+   "audioFeedback": {
+    "label": "Hangjelzés",
+    "description": "Hang lejátszása a felvétel indításakor és leállításakor"
+   },
+   "outputDevice": {
+    "title": "Kimeneti eszköz",
+    "description": "Válaszd ki a visszajelző hangokhoz használt hangkimenetet",
+    "placeholder": "Kimeneti eszköz kiválasztása...",
+    "loading": "Betöltés..."
+   },
+   "volume": {
+    "title": "Hangerő",
+    "description": "A hangjelzések hangerejének beállítása"
+   }
+  },
+  "advanced": {
+   "groups": {
+    "app": "Alkalmazás",
+    "output": "Kimenet",
+    "transcription": "Átírás",
+    "history": "Előzmények",
+    "experimental": "Kísérleti"
+   },
+   "startHidden": {
+    "label": "Indítás rejtve",
+    "description": "Indítás az ablak megnyitása nélkül.",
+    "needsTray": "Ehhez a tálcaikon szükséges. Nélküle az ablak bezárásakor a Handy kilép."
+   },
+   "autostart": {
+    "label": "Automatikus indítás",
+    "description": "A Handy automatikus indítása, amikor bejelentkezel a számítógépedre."
+   },
+   "showTrayIcon": {
+    "label": "Tálcaikon megjelenítése",
+    "description": "A Handy ikon megjelenítése a tálcán. Ha ki van kapcsolva, az ablak bezárásakor a Handy kilép.",
+    "descriptionMacos": "A Handy ikon megjelenítése a menüsorban. Ha ki van kapcsolva, a Handy a Dockban marad."
+   },
+   "modelUnload": {
+    "title": "Modell eltávolítása a memóriából",
+    "description": "A GPU- és CPU-memória automatikus felszabadítása, ha a modell a megadott ideig nincs használatban",
+    "options": {
+     "never": "Soha",
+     "immediately": "Azonnal",
+     "min2": "2 perc után",
+     "min5": "5 perc után",
+     "min10": "10 perc után",
+     "min15": "15 perc után",
+     "hour1": "1 óra után",
+     "sec15": "15 mp után (hibakeresés)"
+    }
+   },
+   "clipboardHandling": {
+    "title": "Vágólap kezelése",
+    "description": "A Vágólap változatlanul hagyása az átírás után is megőrzi a vágólap jelenlegi tartalmát. A Másolás a vágólapra beillesztés után a vágólapon hagyja az átírás eredményét.",
+    "options": {
+     "dontModify": "Vágólap változatlanul hagyása",
+     "copyToClipboard": "Másolás a vágólapra"
+    }
+   },
+   "autoSubmit": {
+    "title": "Automatikus küldés",
+    "description": "A szöveg beszúrása után automatikusan elküldi a kiválasztott billentyűkombinációt. A Cmd+Enter macOS-en érvényes, Windowson és Linuxon a Super+Enter.",
+    "options": {
+     "off": "Ki",
+     "enter": "Enter",
+     "cmdEnter": "Cmd+Enter",
+     "superEnter": "Super+Enter",
+     "ctrlEnter": "Ctrl+Enter"
+    }
+   },
+   "fillerWordRemoval": {
+    "title": "Töltelékszavak eltávolítása",
+    "description": "Eltávolítja az átiratokból a gyakori töltelékszavakat. Kapcsold ki, ha meg akarod tartani őket."
+   },
+   "overlay": {
+    "position": {
+     "title": "Lebegő jelző helye",
+     "description": "Hol jelenjen meg a lebegő jelző a képernyőn felvétel és átírás közben.",
+     "options": {
+      "bottom": "Alul",
+      "top": "Felül"
+     }
+    }
+   },
+   "pasteMethod": {
+    "title": "Beillesztés módja",
+    "description": "Válaszd ki, hogyan kerüljön be a szöveg. Közvetlen: a gépelést szimulálja a rendszer bemenetén át. Nincs: kihagyja a beillesztést, csak az előzményeket és a vágólapot frissíti.",
+    "options": {
+     "clipboard": "Vágólap ({{modifier}}+V)",
+     "clipboardCtrlShiftV": "Vágólap (Ctrl+Shift+V)",
+     "clipboardShiftInsert": "Vágólap (Shift+Insert)",
+     "direct": "Közvetlen",
+     "none": "Nincs",
+     "externalScript": "Külső szkript"
+    }
+   }
+  },
+  "history": {
+   "title": "Előzmények",
+   "showMore": "Több megjelenítése",
+   "showLess": "Kevesebb megjelenítése",
+   "copyToClipboard": "Átirat másolása a vágólapra",
+   "delete": "Bejegyzés törlése",
+   "empty": "Még nincs átirat. Kezdj el felvételt készíteni, és itt gyűlnek az előzményeid!"
+  }
+ }
+}

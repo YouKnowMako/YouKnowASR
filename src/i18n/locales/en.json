@@ -1,0 +1,191 @@
+{
+ "sidebar": {
+  "general": "General",
+  "models": "Models",
+  "advanced": "Advanced",
+  "postProcessing": "Post Process",
+  "history": "History",
+  "debug": "Debug",
+  "about": "About"
+ },
+ "common": {
+  "playbackPosition": "Playback position",
+  "resetSetting": "Reset {{setting}} to default",
+  "loading": "Loading...",
+  "delete": "Delete",
+  "close": "Close",
+  "open": "Open",
+  "copy": "Copy",
+  "clear": "Clear",
+  "noOptionsFound": "No options found"
+ },
+ "tray": {
+  "settings": "Settings...",
+  "checkUpdates": "Check for Updates...",
+  "copyLastTranscript": "Copy Last Transcript",
+  "unloadModel": "Unload Model",
+  "model": "Model",
+  "quit": "Quit",
+  "cancel": "Cancel",
+  "secureInputWarning": "⚠ Shortcuts blocked by Secure Input",
+  "language": "Language",
+  "autoLanguage": "Auto",
+  "otherLanguages": "Other Languages"
+ },
+ "appLanguage": {
+  "title": "Application Language",
+  "description": "Change the language of the Handy interface"
+ },
+ "settings": {
+  "general": {
+   "shortcut": {
+    "title": "Handy Shortcuts",
+    "description": "Configure keyboard shortcuts to trigger speech-to-text recording",
+    "pressKeys": "Press keys...",
+    "bindings": {
+     "transcribe": {
+      "name": "Transcribe Shortcut",
+      "description": "The keyboard shortcut to record and transcribe your voice."
+     },
+     "cancel": {
+      "name": "Cancel Shortcut",
+      "description": "The keyboard shortcut to cancel the current recording."
+     }
+    }
+   },
+   "shortcutActivation": {
+    "title": "Shortcut Behavior",
+    "description": "Choose how the transcribe shortcut starts and stops recording.",
+    "options": {
+     "holdOrToggle": "Auto",
+     "pushToTalk": "Hold",
+     "toggle": "Toggle"
+    },
+    "descriptions": {
+     "hold_or_toggle": "Hold to record or tap to toggle",
+     "push_to_talk": "Records while you hold the shortcut",
+     "toggle": "Tap the shortcut to start recording, tap again to stop"
+    }
+   }
+  },
+  "sound": {
+   "title": "Sound",
+   "microphone": {
+    "title": "Microphone",
+    "description": "Select your preferred microphone device",
+    "placeholder": "Select microphone...",
+    "loading": "Loading..."
+   },
+   "channel": {
+    "title": "Input Channel",
+    "description": "Select which input channel to record from. Use this if your audio interface has multiple inputs.",
+    "average": "Average all channels",
+    "channel": "Channel {{n}}"
+   },
+   "audioFeedback": {
+    "label": "Audio Feedback",
+    "description": "Play sound when recording starts and stops"
+   },
+   "outputDevice": {
+    "title": "Output Device",
+    "description": "Select your preferred audio output device for feedback sounds",
+    "placeholder": "Select output device...",
+    "loading": "Loading..."
+   },
+   "volume": {
+    "title": "Volume",
+    "description": "Adjust the volume of audio feedback sounds"
+   }
+  },
+  "advanced": {
+   "groups": {
+    "app": "App",
+    "output": "Output",
+    "transcription": "Transcription",
+    "history": "History",
+    "experimental": "Experimental"
+   },
+   "startHidden": {
+    "label": "Start Hidden",
+    "description": "Launch without opening the window.",
+    "needsTray": "Needs the tray icon. Without it, closing the window quits Handy."
+   },
+   "autostart": {
+    "label": "Launch on Startup",
+    "description": "Automatically start Handy when you log in to your computer."
+   },
+   "showTrayIcon": {
+    "label": "Show Tray Icon",
+    "description": "Display the Handy icon in the system tray. When it's off, closing the window quits Handy.",
+    "descriptionMacos": "Display the Handy icon in the menu bar. When it's off, Handy stays in the Dock."
+   },
+   "modelUnload": {
+    "title": "Unload Model",
+    "description": "Automatically free GPU/CPU memory when the model hasn't been used for the specified time",
+    "options": {
+     "never": "Never",
+     "immediately": "Immediately",
+     "min2": "After 2 minutes",
+     "min5": "After 5 minutes",
+     "min10": "After 10 minutes",
+     "min15": "After 15 minutes",
+     "hour1": "After 1 hour",
+     "sec15": "After 15 seconds (Debug)"
+    }
+   },
+   "clipboardHandling": {
+    "title": "Clipboard Handling",
+    "description": "Don't Modify Clipboard preserves your current clipboard contents after transcription. Copy to Clipboard leaves the transcription result in your clipboard after pasting.",
+    "options": {
+     "dontModify": "Don't Modify Clipboard",
+     "copyToClipboard": "Copy to Clipboard"
+    }
+   },
+   "autoSubmit": {
+    "title": "Auto Submit",
+    "description": "Automatically send the selected key combination after text insertion. Cmd+Enter applies on macOS, while Windows/Linux use Super+Enter.",
+    "options": {
+     "off": "Off",
+     "enter": "Enter",
+     "cmdEnter": "Cmd+Enter",
+     "superEnter": "Super+Enter",
+     "ctrlEnter": "Ctrl+Enter"
+    }
+   },
+   "fillerWordRemoval": {
+    "title": "Remove Filler Words",
+    "description": "Removes common hesitation words from transcriptions. Turn off to keep them."
+   },
+   "overlay": {
+    "position": {
+     "title": "Overlay Position",
+     "description": "Where the overlay appears on screen during recording and transcription.",
+     "options": {
+      "bottom": "Bottom",
+      "top": "Top"
+     }
+    }
+   },
+   "pasteMethod": {
+    "title": "Paste Method",
+    "description": "Choose how text is inserted. Direct: simulates typing via system input. None: skips paste, only updates history/clipboard.",
+    "options": {
+     "clipboard": "Clipboard ({{modifier}}+V)",
+     "clipboardCtrlShiftV": "Clipboard (Ctrl+Shift+V)",
+     "clipboardShiftInsert": "Clipboard (Shift+Insert)",
+     "direct": "Direct",
+     "none": "None",
+     "externalScript": "External Script"
+    }
+   }
+  },
+  "history": {
+   "title": "History",
+   "showMore": "Show more",
+   "showLess": "Show less",
+   "copyToClipboard": "Copy transcription to clipboard",
+   "delete": "Delete entry",
+   "empty": "No transcriptions yet. Start recording to build your history!"
+  }
+ }
+}

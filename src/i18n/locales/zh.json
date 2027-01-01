@@ -1,0 +1,191 @@
+{
+ "sidebar": {
+  "general": "通用",
+  "models": "模型",
+  "advanced": "高级",
+  "postProcessing": "后处理",
+  "history": "历史记录",
+  "debug": "调试",
+  "about": "关于"
+ },
+ "common": {
+  "playbackPosition": "播放位置",
+  "resetSetting": "将{{setting}}重置为默认值",
+  "loading": "加载中...",
+  "delete": "删除",
+  "close": "关闭",
+  "open": "打开",
+  "copy": "复制",
+  "clear": "清除",
+  "noOptionsFound": "未找到选项"
+ },
+ "tray": {
+  "settings": "设置...",
+  "checkUpdates": "检查更新...",
+  "copyLastTranscript": "复制最新转录",
+  "unloadModel": "卸载模型",
+  "model": "模型",
+  "quit": "退出",
+  "cancel": "取消",
+  "secureInputWarning": "⚠ 快捷键被 Secure Input 阻止",
+  "language": "语言",
+  "autoLanguage": "自动",
+  "otherLanguages": "其他语言"
+ },
+ "appLanguage": {
+  "title": "应用语言",
+  "description": "更改 Handy 界面的语言"
+ },
+ "settings": {
+  "general": {
+   "shortcut": {
+    "title": "Handy 快捷键",
+    "description": "配置启动语音转文字录制的键盘快捷键",
+    "pressKeys": "请按键...",
+    "bindings": {
+     "transcribe": {
+      "name": "转录快捷键",
+      "description": "用于录制和转录语音的键盘快捷键。"
+     },
+     "cancel": {
+      "name": "取消快捷键",
+      "description": "用于取消当前录制的键盘快捷键。"
+     }
+    }
+   },
+   "shortcutActivation": {
+    "title": "快捷键行为",
+    "description": "选择转录快捷键开始和停止录音的方式。",
+    "options": {
+     "holdOrToggle": "自动",
+     "pushToTalk": "按住",
+     "toggle": "切换"
+    },
+    "descriptions": {
+     "hold_or_toggle": "按住录音，或轻按切换",
+     "push_to_talk": "按住快捷键期间录音",
+     "toggle": "轻按快捷键开始录音，再次轻按停止"
+    }
+   }
+  },
+  "sound": {
+   "title": "声音",
+   "microphone": {
+    "title": "麦克风",
+    "description": "选择您偏好的麦克风设备",
+    "placeholder": "选择麦克风...",
+    "loading": "加载中..."
+   },
+   "channel": {
+    "title": "输入通道",
+    "description": "选择要录制的输入通道。如果您的音频接口有多个输入，请使用此选项。",
+    "average": "所有通道的平均值",
+    "channel": "通道 {{n}}"
+   },
+   "audioFeedback": {
+    "label": "音频反馈",
+    "description": "录制开始和停止时播放声音"
+   },
+   "outputDevice": {
+    "title": "输出设备",
+    "description": "选择用于反馈声音的音频输出设备",
+    "placeholder": "选择输出设备...",
+    "loading": "加载中..."
+   },
+   "volume": {
+    "title": "音量",
+    "description": "调整音频反馈的音量"
+   }
+  },
+  "advanced": {
+   "groups": {
+    "app": "应用",
+    "output": "输出",
+    "transcription": "转录",
+    "history": "历史",
+    "experimental": "实验性"
+   },
+   "startHidden": {
+    "label": "隐藏启动",
+    "description": "启动时不打开窗口。",
+    "needsTray": "需要托盘图标。没有托盘图标时，关闭窗口会退出 Handy。"
+   },
+   "autostart": {
+    "label": "开机启动",
+    "description": "登录计算机时自动启动 Handy。"
+   },
+   "showTrayIcon": {
+    "label": "显示托盘图标",
+    "description": "在系统托盘中显示 Handy 图标。关闭此项后，关闭窗口会退出 Handy。",
+    "descriptionMacos": "在菜单栏中显示 Handy 图标。关闭此项后，Handy 会保留在程序坞中。"
+   },
+   "modelUnload": {
+    "title": "卸载模型",
+    "description": "当模型在指定时间内未使用时自动释放 GPU/CPU 内存",
+    "options": {
+     "never": "从不",
+     "immediately": "立即",
+     "min2": "2 分钟后",
+     "min5": "5 分钟后",
+     "min10": "10 分钟后",
+     "min15": "15 分钟后",
+     "hour1": "1 小时后",
+     "sec15": "15 秒后（调试）"
+    }
+   },
+   "clipboardHandling": {
+    "title": "剪贴板处理",
+    "description": "不修改剪贴板将在转录后保留当前剪贴板内容。复制到剪贴板将在粘贴后将转录结果留在剪贴板中。",
+    "options": {
+     "dontModify": "不修改剪贴板",
+     "copyToClipboard": "复制到剪贴板"
+    }
+   },
+   "autoSubmit": {
+    "title": "自动提交",
+    "description": "在文本插入后自动发送所选的按键组合。macOS 上使用 Cmd+Enter，Windows/Linux 上使用 Super+Enter。",
+    "options": {
+     "off": "关闭",
+     "enter": "回车",
+     "cmdEnter": "Cmd+回车",
+     "superEnter": "Super+回车",
+     "ctrlEnter": "Ctrl+回车"
+    }
+   },
+   "fillerWordRemoval": {
+    "title": "移除语气词",
+    "description": "从转录中移除常见的语气词。关闭此选项即可保留这些词。"
+   },
+   "overlay": {
+    "position": {
+     "title": "悬浮窗位置",
+     "description": "在录制和转录期间显示可视反馈悬浮窗。在 Linux 上建议选择「无」。",
+     "options": {
+      "bottom": "底部",
+      "top": "顶部"
+     }
+    }
+   },
+   "pasteMethod": {
+    "title": "粘贴方式",
+    "description": "选择文字插入方式。直接：通过系统输入模拟打字。无：跳过粘贴，仅更新历史记录/剪贴板。",
+    "options": {
+     "clipboard": "剪贴板 ({{modifier}}+V)",
+     "clipboardCtrlShiftV": "剪贴板 (Ctrl+Shift+V)",
+     "clipboardShiftInsert": "剪贴板 (Shift+Insert)",
+     "direct": "直接",
+     "none": "无",
+     "externalScript": "外部脚本"
+    }
+   }
+  },
+  "history": {
+   "title": "历史记录",
+   "showMore": "显示更多",
+   "showLess": "收起",
+   "copyToClipboard": "复制转录到剪贴板",
+   "delete": "删除条目",
+   "empty": "还没有转录记录。开始录制以建立您的历史记录！"
+  }
+ }
+}

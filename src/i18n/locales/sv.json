@@ -1,0 +1,191 @@
+{
+ "sidebar": {
+  "general": "Allmänt",
+  "models": "Modeller",
+  "advanced": "Avancerat",
+  "postProcessing": "Efterbearbetning",
+  "history": "Historik",
+  "debug": "Felsökning",
+  "about": "Om"
+ },
+ "common": {
+  "playbackPosition": "Uppspelningsposition",
+  "resetSetting": "Återställ {{setting}} till standardvärdet",
+  "loading": "Laddar...",
+  "delete": "Ta bort",
+  "close": "Stäng",
+  "open": "Öppna",
+  "copy": "Kopiera",
+  "clear": "Rensa",
+  "noOptionsFound": "Inga alternativ hittades"
+ },
+ "tray": {
+  "settings": "Inställningar...",
+  "checkUpdates": "Sök efter uppdateringar...",
+  "copyLastTranscript": "Kopiera senaste transkriptionen",
+  "unloadModel": "Avlasta modell",
+  "model": "Modell",
+  "quit": "Avsluta",
+  "cancel": "Avbryt",
+  "secureInputWarning": "⚠ Kortkommandon blockeras av Secure Input",
+  "language": "Språk",
+  "autoLanguage": "Automatiskt",
+  "otherLanguages": "Andra språk"
+ },
+ "appLanguage": {
+  "title": "Applikationsspråk",
+  "description": "Ändra språket i Handy-gränssnittet"
+ },
+ "settings": {
+  "general": {
+   "shortcut": {
+    "title": "Handy-kortkommandon",
+    "description": "Konfigurera kortkommandon för att starta tal-till-text-inspelning",
+    "pressKeys": "Tryck på tangenter...",
+    "bindings": {
+     "transcribe": {
+      "name": "Kortkommando för transkribering",
+      "description": "Kortkommandot för att spela in och transkribera din röst."
+     },
+     "cancel": {
+      "name": "Kortkommando för att avbryta",
+      "description": "Kortkommandot för att avbryta den aktuella inspelningen."
+     }
+    }
+   },
+   "shortcutActivation": {
+    "title": "Genvägens beteende",
+    "description": "Välj hur kortkommandot för transkribering startar och stoppar inspelningen.",
+    "options": {
+     "holdOrToggle": "Automatiskt",
+     "pushToTalk": "Håll",
+     "toggle": "Växla"
+    },
+    "descriptions": {
+     "hold_or_toggle": "Håll nere för att spela in eller tryck kort för att växla",
+     "push_to_talk": "Spelar in så länge du håller genvägen nedtryckt",
+     "toggle": "Tryck på genvägen för att starta inspelningen, tryck igen för att stoppa"
+    }
+   }
+  },
+  "sound": {
+   "title": "Ljud",
+   "microphone": {
+    "title": "Mikrofon",
+    "description": "Välj din föredragna mikrofonenhet",
+    "placeholder": "Välj mikrofon...",
+    "loading": "Laddar..."
+   },
+   "channel": {
+    "title": "Ingångskanal",
+    "description": "Välj vilken ingångskanal du vill spela in från. Använd detta om ditt ljudgränssnitt har flera ingångar.",
+    "average": "Medelvärde av alla kanaler",
+    "channel": "Kanal {{n}}"
+   },
+   "audioFeedback": {
+    "label": "Ljudåterkoppling",
+    "description": "Spela upp ljud när inspelningen startar och stoppar"
+   },
+   "outputDevice": {
+    "title": "Utmatningsenhet",
+    "description": "Välj din föredragna ljudutmatningsenhet för återkopplingsljud",
+    "placeholder": "Välj utmatningsenhet...",
+    "loading": "Laddar..."
+   },
+   "volume": {
+    "title": "Volym",
+    "description": "Justera volymen för ljudåterkopplingsljud"
+   }
+  },
+  "advanced": {
+   "groups": {
+    "app": "App",
+    "output": "Utmatning",
+    "transcription": "Transkription",
+    "history": "Historik",
+    "experimental": "Experimentellt"
+   },
+   "startHidden": {
+    "label": "Starta dold",
+    "description": "Starta utan att öppna fönstret.",
+    "needsTray": "Kräver ikonen i systemfältet. Utan den avslutas Handy när fönstret stängs."
+   },
+   "autostart": {
+    "label": "Starta vid uppstart",
+    "description": "Starta Handy automatiskt när du loggar in på din dator."
+   },
+   "showTrayIcon": {
+    "label": "Visa ikon i systemfältet",
+    "description": "Visa Handy-ikonen i systemfältet. När den är av avslutas Handy när fönstret stängs.",
+    "descriptionMacos": "Visa Handy-ikonen i menyraden. När den är av stannar Handy i Dock."
+   },
+   "modelUnload": {
+    "title": "Avlasta modell",
+    "description": "Frigör automatiskt GPU/CPU-minne när modellen inte har använts under den angivna tiden",
+    "options": {
+     "never": "Aldrig",
+     "immediately": "Omedelbart",
+     "min2": "Efter 2 minuter",
+     "min5": "Efter 5 minuter",
+     "min10": "Efter 10 minuter",
+     "min15": "Efter 15 minuter",
+     "hour1": "Efter 1 timme",
+     "sec15": "Efter 15 sekunder (Felsökning)"
+    }
+   },
+   "clipboardHandling": {
+    "title": "Hantering av urklipp",
+    "description": "Ändra inte urklipp bevarar ditt nuvarande urklippsinnehåll efter transkription. Kopiera till urklipp lämnar transkriptionsresultatet i ditt urklipp efter att ha klistrat in.",
+    "options": {
+     "dontModify": "Ändra inte urklipp",
+     "copyToClipboard": "Kopiera till urklipp"
+    }
+   },
+   "autoSubmit": {
+    "title": "Skicka automatiskt",
+    "description": "Skicka automatiskt den valda tangentkombinationen efter textinsättning. Cmd+Enter gäller på macOS, medan Windows/Linux använder Super+Enter.",
+    "options": {
+     "off": "Av",
+     "enter": "Enter",
+     "cmdEnter": "Cmd+Enter",
+     "superEnter": "Super+Enter",
+     "ctrlEnter": "Ctrl+Enter"
+    }
+   },
+   "fillerWordRemoval": {
+    "title": "Ta bort utfyllnadsord",
+    "description": "Tar bort vanliga tvekljud från transkriberingar. Stäng av för att behålla dem."
+   },
+   "overlay": {
+    "position": {
+     "title": "Överlagringsposition",
+     "description": "Visa visuell återkoppling under inspelning och transkription. På Linux rekommenderas 'Ingen'.",
+     "options": {
+      "bottom": "Nederst",
+      "top": "Överst"
+     }
+    }
+   },
+   "pasteMethod": {
+    "title": "Klistra-in-metod",
+    "description": "Välj hur text infogas. Direkt: simulerar skrivande via systeminmatning. Ingen: hoppar över klistra in, uppdaterar endast historik/urklipp.",
+    "options": {
+     "clipboard": "Urklipp ({{modifier}}+V)",
+     "clipboardCtrlShiftV": "Urklipp (Ctrl+Shift+V)",
+     "clipboardShiftInsert": "Urklipp (Shift+Insert)",
+     "direct": "Direkt",
+     "none": "Ingen",
+     "externalScript": "Externt skript"
+    }
+   }
+  },
+  "history": {
+   "title": "Historik",
+   "showMore": "Visa mer",
+   "showLess": "Visa mindre",
+   "copyToClipboard": "Kopiera transkription till urklipp",
+   "delete": "Ta bort post",
+   "empty": "Inga transkriptioner ännu. Börja spela in för att bygga upp din historik!"
+  }
+ }
+}

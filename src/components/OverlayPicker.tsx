@@ -4,6 +4,7 @@ import { OVERLAY_CATALOG, isFixedOverlay } from "../overlays/catalog";
 import OverlayRenderer from "../overlays/OverlayRenderer";
 import type { OverlayStyle } from "../types";
 import { Segmented } from "./Controls";
+import { useT } from "../i18n";
 
 type BackdropMode = "dark" | "white" | "grid";
 
@@ -42,15 +43,18 @@ export default function OverlayPicker({
   value,
   language,
   showText = true,
+  hexTop = false,
   onSelect,
   onPreviewOnScreen,
 }: {
   value: OverlayStyle;
   language: string;
   showText?: boolean;
+  hexTop?: boolean;
   onSelect: (style: OverlayStyle) => Promise<void>;
   onPreviewOnScreen: () => Promise<void>;
 }) {
+  const { t } = useT();
   const [expanded, setExpanded] = useState(false);
   const [backdrop, setBackdrop] = useState<BackdropMode>(readBackdrop);
 
@@ -69,11 +73,8 @@ export default function OverlayPicker({
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <div className="font-medium">Floating overlay</div>
-          <div className="text-xs text-zinc-500">
-            Handy and Hex styles sit fixed like the originals · Live text shown
-            on styles marked <span className="text-sky-300">LIVE</span>
-          </div>
+          <div className="font-medium">{t("common.floatingOverlay")}</div>
+          <div className="text-xs text-zinc-500">{t("common.overlayDesc")}</div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Segmented<BackdropMode>
@@ -93,7 +94,7 @@ export default function OverlayPicker({
               onClick={() => void onPreviewOnScreen()}
               className="flex items-center gap-1.5 rounded-lg border border-zinc-700 px-2.5 py-1.5 text-xs text-zinc-200 transition hover:border-zinc-500 hover:bg-zinc-800"
             >
-              <Move className="h-3.5 w-3.5" /> Test &amp; Move
+              <Move className="h-3.5 w-3.5" /> {t("common.testAndMove")}
             </button>
           )}
           <button
@@ -103,8 +104,8 @@ export default function OverlayPicker({
           >
             <Eye className="h-3.5 w-3.5" />
             {expanded
-              ? "Hide previews"
-              : `Choose style (${OVERLAY_CATALOG.length})`}
+              ? t("common.hidePreviews")
+              : `${t("common.chooseStyle")} (${OVERLAY_CATALOG.length})`}
           </button>
         </div>
       </div>
@@ -116,7 +117,7 @@ export default function OverlayPicker({
       >
         {value === "none" ? (
           <span className={`text-xs ${emptyTextCls}`}>
-            Floating overlay is Off
+            {t("common.off")}
           </span>
         ) : (
           <div className="pointer-events-none flex items-center justify-center p-6">
@@ -129,6 +130,7 @@ export default function OverlayPicker({
               tentative="dictation…"
               language={language}
               showText={showText}
+              hexTop={hexTop}
               preview
             />
           </div>
@@ -147,9 +149,9 @@ export default function OverlayPicker({
                 : "border-zinc-800 bg-[#0d0f14] text-zinc-400 hover:border-zinc-600"
             }`}
           >
-            <span className="font-semibold">Off</span>
+            <span className="font-semibold">{t("common.off")}</span>
             <span className="text-[11px] text-zinc-500">
-              No floating overlay
+              {t("common.noFloatingOverlay")}
             </span>
           </button>
 
@@ -192,6 +194,7 @@ export default function OverlayPicker({
                       tentative="speech…"
                       language={language}
                       showText={showText}
+                      hexTop={hexTop}
                       preview
                     />
                   </div>
@@ -206,12 +209,12 @@ export default function OverlayPicker({
                   <span className="flex items-center gap-1">
                     {fixed && (
                       <span className="rounded bg-zinc-800 px-1.5 py-0.5 text-[9px] font-semibold tracking-wide text-zinc-400">
-                        FIXED
+                        {t("common.fixed")}
                       </span>
                     )}
                     {item.hasLiveText && (
                       <span className="rounded bg-sky-500/15 px-1.5 py-0.5 text-[9px] font-bold tracking-wide text-sky-300">
-                        LIVE
+                        {t("common.live")}
                       </span>
                     )}
                   </span>

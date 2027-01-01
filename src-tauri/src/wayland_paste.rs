@@ -387,7 +387,7 @@ mod linux {
                 (KEY_LEFTSHIFT, false),
                 (KEY_LEFTCTRL, false),
             ],
-            PasteMethod::CopyOnly => return Ok(()),
+            PasteMethod::None => return Ok(()),
         };
 
         // Best-effort clear of virtual modifiers in case a previous chord aborted mid-way.
@@ -550,7 +550,6 @@ mod linux {
                                 let _ = reply.send(Ok(()));
                                 continue;
                             }
-                            // Never pop a permission dialog mid-dictation during live typing.
                             if session.is_none() {
                                 if !has_saved_token() {
                                     let _ = reply.send(Err(

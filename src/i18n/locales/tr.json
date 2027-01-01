@@ -1,0 +1,191 @@
+{
+ "sidebar": {
+  "general": "Genel",
+  "models": "Modeller",
+  "advanced": "Gelişmiş",
+  "postProcessing": "Son İşlem",
+  "history": "Geçmiş",
+  "debug": "Hata Ayıklama",
+  "about": "Hakkında"
+ },
+ "common": {
+  "playbackPosition": "Oynatma konumu",
+  "resetSetting": "{{setting}} ayarını varsayılan değere sıfırla",
+  "loading": "Yükleniyor...",
+  "delete": "Sil",
+  "close": "Kapat",
+  "open": "Aç",
+  "copy": "Kopyala",
+  "clear": "Temizle",
+  "noOptionsFound": "Seçenek bulunamadı"
+ },
+ "tray": {
+  "settings": "Ayarlar...",
+  "checkUpdates": "Güncellemeleri Kontrol Et...",
+  "copyLastTranscript": "Son Transkripti Kopyala",
+  "unloadModel": "Modeli Boşalt",
+  "model": "Model",
+  "quit": "Çıkış",
+  "cancel": "İptal",
+  "secureInputWarning": "⚠ Kısayollar Secure Input tarafından engelleniyor",
+  "language": "Dil",
+  "autoLanguage": "Otomatik",
+  "otherLanguages": "Diğer Diller"
+ },
+ "appLanguage": {
+  "title": "Uygulama Dili",
+  "description": "Handy arayüzünün dilini değiştirin"
+ },
+ "settings": {
+  "general": {
+   "shortcut": {
+    "title": "Handy Kısayolları",
+    "description": "Sesle yazma kaydını başlatmak için klavye kısayollarını yapılandırın",
+    "pressKeys": "Tuşlara basın...",
+    "bindings": {
+     "transcribe": {
+      "name": "Transkripsiyon Kısayolu",
+      "description": "Sesinizi kaydetmek ve metne dönüştürmek için klavye kısayolu."
+     },
+     "cancel": {
+      "name": "İptal Kısayolu",
+      "description": "Mevcut kaydı iptal etmek için klavye kısayolu."
+     }
+    }
+   },
+   "shortcutActivation": {
+    "title": "Kısayol davranışı",
+    "description": "Transkripsiyon kısayolunun kaydı nasıl başlatıp durduracağını seçin.",
+    "options": {
+     "holdOrToggle": "Otomatik",
+     "pushToTalk": "Basılı tut",
+     "toggle": "Aç/Kapat"
+    },
+    "descriptions": {
+     "hold_or_toggle": "Kaydetmek için basılı tutun veya açıp kapatmak için dokunun",
+     "push_to_talk": "Kısayolu basılı tuttuğunuz sürece kaydeder",
+     "toggle": "Kaydı başlatmak için kısayola dokunun, durdurmak için tekrar dokunun"
+    }
+   }
+  },
+  "sound": {
+   "title": "Ses",
+   "microphone": {
+    "title": "Mikrofon",
+    "description": "Tercih ettiğiniz mikrofon cihazını seçin",
+    "placeholder": "Mikrofon seçin...",
+    "loading": "Yükleniyor..."
+   },
+   "channel": {
+    "title": "Giriş Kanalı",
+    "description": "Kayıt yapılacak giriş kanalını seçin. Ses arabiriminizde birden fazla giriş varsa bu seçeneği kullanın.",
+    "average": "Tüm kanalların ortalaması",
+    "channel": "Kanal {{n}}"
+   },
+   "audioFeedback": {
+    "label": "Sesli Geri Bildirim",
+    "description": "Kayıt başladığında ve bittiğinde ses çalar"
+   },
+   "outputDevice": {
+    "title": "Çıkış Cihazı",
+    "description": "Geri bildirim sesleri için ses çıkış cihazını seçin",
+    "placeholder": "Çıkış cihazı seçin...",
+    "loading": "Yükleniyor..."
+   },
+   "volume": {
+    "title": "Ses Seviyesi",
+    "description": "Sesli geri bildirimlerin ses seviyesini ayarlayın"
+   }
+  },
+  "advanced": {
+   "groups": {
+    "app": "Uygulama",
+    "output": "Çıktı",
+    "transcription": "Transkripsiyon",
+    "history": "Geçmiş",
+    "experimental": "Deneysel"
+   },
+   "startHidden": {
+    "label": "Gizli Başlat",
+    "description": "Pencereyi açmadan başlat.",
+    "needsTray": "Sistem tepsisi simgesi gerekir. Simge olmadan pencere kapatılınca Handy kapanır."
+   },
+   "autostart": {
+    "label": "Başlangıçta Çalıştır",
+    "description": "Bilgisayara giriş yaptığınızda Handy otomatik olarak başlatılır."
+   },
+   "showTrayIcon": {
+    "label": "Tepsi Simgesini Göster",
+    "description": "Handy simgesini sistem tepsisinde göster. Kapalıyken pencere kapatılınca Handy kapanır.",
+    "descriptionMacos": "Handy simgesini menü çubuğunda göster. Kapalıyken Handy Dock'ta kalır."
+   },
+   "modelUnload": {
+    "title": "Modeli Boşalt",
+    "description": "Belirtilen süre boyunca kullanılmadığında modelin GPU/CPU belleğini otomatik olarak serbest bırakır.",
+    "options": {
+     "never": "Asla",
+     "immediately": "Hemen",
+     "min2": "2 dakika sonra",
+     "min5": "5 dakika sonra",
+     "min10": "10 dakika sonra",
+     "min15": "15 dakika sonra",
+     "hour1": "1 saat sonra",
+     "sec15": "15 saniye sonra (Debug)"
+    }
+   },
+   "clipboardHandling": {
+    "title": "Pano Yönetimi",
+    "description": "Panoyu Değiştirme, transkripsiyon sonrası mevcut pano içeriğini korur. Panoya Kopyala ise yapıştırma işleminden sonra transkripsiyon sonucunu panoda bırakır.",
+    "options": {
+     "dontModify": "Panoyu Değiştirme",
+     "copyToClipboard": "Panoya Kopyala"
+    }
+   },
+   "autoSubmit": {
+    "title": "Otomatik Gönder",
+    "description": "Metin eklendikten sonra seçilen tuş kombinasyonunu otomatik olarak gönderir. macOS'ta Cmd+Enter, Windows/Linux'ta Super+Enter geçerlidir.",
+    "options": {
+     "off": "Kapalı",
+     "enter": "Enter",
+     "cmdEnter": "Cmd+Enter",
+     "superEnter": "Super+Enter",
+     "ctrlEnter": "Ctrl+Enter"
+    }
+   },
+   "fillerWordRemoval": {
+    "title": "Dolgu Sözcüklerini Kaldır",
+    "description": "Transkripsiyonlardaki yaygın duraksama sözcüklerini kaldırır. Bunları korumak için kapatın."
+   },
+   "overlay": {
+    "position": {
+     "title": "Ekran Katmanı Konumu",
+     "description": "Ekran katmanının kayıt ve transkripsiyon sırasında nerede görüneceğini belirler.",
+     "options": {
+      "bottom": "Alt",
+      "top": "Üst"
+     }
+    }
+   },
+   "pasteMethod": {
+    "title": "Yapıştırma Yöntemi",
+    "description": "Metnin nasıl ekleneceğini seçin. Doğrudan: sistem girişiyle yazmayı simüle eder. Yok: yapıştırmayı atlar, sadece geçmişi/panoyu günceller.",
+    "options": {
+     "clipboard": "Pano ({{modifier}}+V)",
+     "clipboardCtrlShiftV": "Pano (Ctrl+Shift+V)",
+     "clipboardShiftInsert": "Pano (Shift+Insert)",
+     "direct": "Doğrudan",
+     "none": "Yok",
+     "externalScript": "Harici Betik"
+    }
+   }
+  },
+  "history": {
+   "title": "Geçmiş",
+   "showMore": "Daha fazla göster",
+   "showLess": "Daha az göster",
+   "copyToClipboard": "Transkripsiyonu panoya kopyala",
+   "delete": "Kaydı sil",
+   "empty": "Henüz transkripsiyon yok. Geçmişinizi oluşturmak için kayda başlayın!"
+  }
+ }
+}

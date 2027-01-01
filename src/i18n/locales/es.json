@@ -1,0 +1,191 @@
+{
+ "sidebar": {
+  "general": "General",
+  "models": "Modelos",
+  "advanced": "Avanzado",
+  "postProcessing": "Post proceso",
+  "history": "Historial",
+  "debug": "Depuración",
+  "about": "Acerca de"
+ },
+ "common": {
+  "playbackPosition": "Posición de reproducción",
+  "resetSetting": "Restablecer {{setting}} al valor predeterminado",
+  "loading": "Cargando...",
+  "delete": "Eliminar",
+  "close": "Cerrar",
+  "open": "Abrir",
+  "copy": "Copiar",
+  "clear": "Limpiar",
+  "noOptionsFound": "No se encontraron opciones"
+ },
+ "tray": {
+  "settings": "Configuración...",
+  "checkUpdates": "Buscar actualizaciones...",
+  "copyLastTranscript": "Copiar la última transcripción",
+  "unloadModel": "Descargar modelo",
+  "model": "Modelo",
+  "quit": "Salir",
+  "cancel": "Cancelar",
+  "secureInputWarning": "⚠ Atajos bloqueados por Secure Input",
+  "language": "Idioma",
+  "autoLanguage": "Automático",
+  "otherLanguages": "Otros idiomas"
+ },
+ "appLanguage": {
+  "title": "Idioma de la aplicación",
+  "description": "Cambia el idioma de la interfaz de Handy"
+ },
+ "settings": {
+  "general": {
+   "shortcut": {
+    "title": "Atajos de Handy",
+    "description": "Configura atajos de teclado para activar la grabación de voz a texto",
+    "pressKeys": "Presiona teclas...",
+    "bindings": {
+     "transcribe": {
+      "name": "Atajo de transcripción",
+      "description": "El atajo de teclado para grabar y transcribir tu voz."
+     },
+     "cancel": {
+      "name": "Atajo de cancelar",
+      "description": "El atajo de teclado para cancelar la grabación actual."
+     }
+    }
+   },
+   "shortcutActivation": {
+    "title": "Comportamiento del atajo",
+    "description": "Elige cómo inicia y detiene la grabación el atajo de transcripción.",
+    "options": {
+     "holdOrToggle": "Automático",
+     "pushToTalk": "Mantener",
+     "toggle": "Alternar"
+    },
+    "descriptions": {
+     "hold_or_toggle": "Mantén pulsado para grabar o toca para alternar",
+     "push_to_talk": "Graba mientras mantienes pulsado el atajo",
+     "toggle": "Toca el atajo para empezar a grabar, tócalo de nuevo para detener"
+    }
+   }
+  },
+  "sound": {
+   "title": "Sonido",
+   "microphone": {
+    "title": "Micrófono",
+    "description": "Selecciona tu dispositivo de micrófono preferido",
+    "placeholder": "Seleccionar micrófono...",
+    "loading": "Cargando..."
+   },
+   "channel": {
+    "title": "Canal de entrada",
+    "description": "Selecciona el canal de entrada desde el que se grabará. Usa esta opción si tu interfaz de audio tiene varias entradas.",
+    "average": "Promediar todos los canales",
+    "channel": "Canal {{n}}"
+   },
+   "audioFeedback": {
+    "label": "Retroalimentación de audio",
+    "description": "Reproducir sonido cuando la grabación inicia y se detiene"
+   },
+   "outputDevice": {
+    "title": "Dispositivo de salida",
+    "description": "Selecciona tu dispositivo de salida de audio preferido para los sonidos de retroalimentación",
+    "placeholder": "Seleccionar dispositivo de salida...",
+    "loading": "Cargando..."
+   },
+   "volume": {
+    "title": "Volumen",
+    "description": "Ajusta el volumen de los sonidos de retroalimentación de audio"
+   }
+  },
+  "advanced": {
+   "groups": {
+    "app": "Aplicación",
+    "output": "Salida",
+    "transcription": "Transcripción",
+    "history": "Historial",
+    "experimental": "Experimental"
+   },
+   "startHidden": {
+    "label": "Iniciar oculto",
+    "description": "Iniciar sin abrir la ventana.",
+    "needsTray": "Requiere el icono de la bandeja del sistema. Sin él, cerrar la ventana sale de Handy."
+   },
+   "autostart": {
+    "label": "Iniciar al arranque",
+    "description": "Iniciar Handy automáticamente cuando inicies sesión en tu computadora."
+   },
+   "showTrayIcon": {
+    "label": "Mostrar icono de bandeja",
+    "description": "Mostrar el icono de Handy en la bandeja del sistema. Si está desactivado, cerrar la ventana sale de Handy.",
+    "descriptionMacos": "Mostrar el icono de Handy en la barra de menús. Si está desactivado, Handy se queda en el Dock."
+   },
+   "modelUnload": {
+    "title": "Descargar modelo",
+    "description": "Liberar automáticamente la memoria GPU/CPU cuando el modelo no se ha usado durante el tiempo especificado",
+    "options": {
+     "never": "Nunca",
+     "immediately": "Inmediatamente",
+     "min2": "Después de 2 minutos",
+     "min5": "Después de 5 minutos",
+     "min10": "Después de 10 minutos",
+     "min15": "Después de 15 minutos",
+     "hour1": "Después de 1 hora",
+     "sec15": "Después de 15 segundos (Depuración)"
+    }
+   },
+   "clipboardHandling": {
+    "title": "Manejo del portapapeles",
+    "description": "No modificar portapapeles conserva el contenido actual de tu portapapeles después de la transcripción. Copiar al portapapeles deja el resultado de la transcripción en tu portapapeles después de pegar.",
+    "options": {
+     "dontModify": "No modificar portapapeles",
+     "copyToClipboard": "Copiar al portapapeles"
+    }
+   },
+   "autoSubmit": {
+    "title": "Envío automático",
+    "description": "Envía automáticamente la combinación de teclas seleccionada después de insertar el texto. Cmd+Enter se aplica en macOS, mientras que Windows/Linux usan Super+Enter.",
+    "options": {
+     "off": "Desactivado",
+     "enter": "Intro",
+     "cmdEnter": "Cmd+Intro",
+     "superEnter": "Super+Intro",
+     "ctrlEnter": "Ctrl+Intro"
+    }
+   },
+   "fillerWordRemoval": {
+    "title": "Eliminar muletillas",
+    "description": "Elimina las muletillas más comunes de las transcripciones. Desactívalo para conservarlas."
+   },
+   "overlay": {
+    "position": {
+     "title": "Posición de superposición",
+     "description": "Dónde aparece la superposición en la pantalla durante la grabación y la transcripción.",
+     "options": {
+      "bottom": "Abajo",
+      "top": "Arriba"
+     }
+    }
+   },
+   "pasteMethod": {
+    "title": "Método de pegado",
+    "description": "Elige cómo se inserta el texto. Directo: simula escritura mediante entrada del sistema. Ninguno: omite el pegado, solo actualiza historial/portapapeles.",
+    "options": {
+     "clipboard": "Portapapeles ({{modifier}}+V)",
+     "clipboardCtrlShiftV": "Portapapeles (Ctrl+Shift+V)",
+     "clipboardShiftInsert": "Portapapeles (Shift+Insert)",
+     "direct": "Directo",
+     "none": "Ninguno",
+     "externalScript": "Script externo"
+    }
+   }
+  },
+  "history": {
+   "title": "Historial",
+   "showMore": "Mostrar más",
+   "showLess": "Mostrar menos",
+   "copyToClipboard": "Copiar transcripción al portapapeles",
+   "delete": "Eliminar entrada",
+   "empty": "Aún no hay transcripciones. ¡Comienza a grabar para crear tu historial!"
+  }
+ }
+}

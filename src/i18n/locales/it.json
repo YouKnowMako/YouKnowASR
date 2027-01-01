@@ -1,0 +1,191 @@
+{
+ "sidebar": {
+  "general": "Generale",
+  "models": "Modelli",
+  "advanced": "Avanzate",
+  "postProcessing": "Post-Elaborazione",
+  "history": "Cronologia",
+  "debug": "Debug",
+  "about": "Informazioni"
+ },
+ "common": {
+  "playbackPosition": "Posizione di riproduzione",
+  "resetSetting": "Ripristina il valore predefinito di {{setting}}",
+  "loading": "Caricamento...",
+  "delete": "Elimina",
+  "close": "Chiudi",
+  "open": "Apri",
+  "copy": "Copia",
+  "clear": "Svuota",
+  "noOptionsFound": "Nessuna opzione trovata"
+ },
+ "tray": {
+  "settings": "Impostazioni...",
+  "checkUpdates": "Verifica aggiornamenti...",
+  "copyLastTranscript": "Copia l'ultima trascrizione",
+  "unloadModel": "Rilascia modello",
+  "model": "Modello",
+  "quit": "Esci",
+  "cancel": "Annulla",
+  "secureInputWarning": "⚠ Scorciatoie bloccate da Secure Input",
+  "language": "Lingua",
+  "autoLanguage": "Automatico",
+  "otherLanguages": "Altre lingue"
+ },
+ "appLanguage": {
+  "title": "Lingua Applicazione",
+  "description": "Cambia la lingua dell'interfaccia di Handy"
+ },
+ "settings": {
+  "general": {
+   "shortcut": {
+    "title": "Scorciatoie di Handy",
+    "description": "Configura le scorciatoie per attivare la trascrizione vocale",
+    "pressKeys": "Premi i tasti...",
+    "bindings": {
+     "transcribe": {
+      "name": "Scorciatoia Trascrizione",
+      "description": "La scorciatoia da tastiera per registrare e trascrivere la tua voce."
+     },
+     "cancel": {
+      "name": "Scorciatoia Annulla",
+      "description": "La scorciatoia da tastiera per annullare la registrazione in corso."
+     }
+    }
+   },
+   "shortcutActivation": {
+    "title": "Comportamento della scorciatoia",
+    "description": "Scegli come la scorciatoia di trascrizione avvia e interrompe la registrazione.",
+    "options": {
+     "holdOrToggle": "Automatico",
+     "pushToTalk": "Tieni premuto",
+     "toggle": "Alterna"
+    },
+    "descriptions": {
+     "hold_or_toggle": "Tieni premuto per registrare o tocca per alternare",
+     "push_to_talk": "Registra finché tieni premuta la scorciatoia",
+     "toggle": "Tocca la scorciatoia per avviare la registrazione, tocca di nuovo per fermarla"
+    }
+   }
+  },
+  "sound": {
+   "title": "Suono",
+   "microphone": {
+    "title": "Microfono",
+    "description": "Scegli il microfono preferito",
+    "placeholder": "Scegli microfono...",
+    "loading": "Caricamento..."
+   },
+   "channel": {
+    "title": "Canale di ingresso",
+    "description": "Seleziona il canale di ingresso da cui registrare. Usa questa opzione se l'interfaccia audio dispone di più ingressi.",
+    "average": "Media di tutti i canali",
+    "channel": "Canale {{n}}"
+   },
+   "audioFeedback": {
+    "label": "Feedback Audio",
+    "description": "Riproduci un suono quando la registrazione inizia e finisce"
+   },
+   "outputDevice": {
+    "title": "Dispositivo di Output",
+    "description": "Scegli il dispositivo di output per il feedback audio",
+    "placeholder": "Scegli dispositivo di output...",
+    "loading": "Caricamento..."
+   },
+   "volume": {
+    "title": "Volume",
+    "description": "Regola il volume del feedback audio"
+   }
+  },
+  "advanced": {
+   "groups": {
+    "app": "App",
+    "output": "Output",
+    "transcription": "Trascrizione",
+    "history": "Cronologia",
+    "experimental": "Sperimentale"
+   },
+   "startHidden": {
+    "label": "Avvia in Background",
+    "description": "Avvia senza aprire la finestra.",
+    "needsTray": "Richiede l'icona nell'area di notifica. Senza, chiudere la finestra chiude Handy."
+   },
+   "autostart": {
+    "label": "Avvia all'Accensione",
+    "description": "Avvia Handy automaticamente quando accedi al computer."
+   },
+   "showTrayIcon": {
+    "label": "Mostra icona nella barra di sistema",
+    "description": "Mostra l'icona di Handy nell'area di notifica. Se disattivata, chiudere la finestra chiude Handy.",
+    "descriptionMacos": "Mostra l'icona di Handy nella barra dei menu. Se disattivata, Handy resta nel Dock."
+   },
+   "modelUnload": {
+    "title": "Disattiva modello",
+    "description": "Libera automaticamente la memoria della GPU/CPU quando il modello non viene utilizzato per un certo periodo",
+    "options": {
+     "never": "Mai",
+     "immediately": "Immediatamente",
+     "min2": "Dopo 2 minuti",
+     "min5": "Dopo 5 minuti",
+     "min10": "Dopo 10 minuti",
+     "min15": "Dopo 15 minuti",
+     "hour1": "Dopo 1 ora",
+     "sec15": "Dopo 15 secondi (Debug)"
+    }
+   },
+   "clipboardHandling": {
+    "title": "Gestione Appunti",
+    "description": "Non Modificare gli Appunti mantiene il contenuto dei tuoi appunti dopo la trascrizione. Copia negli Appunti lascia il risultato della trascrizione negli appunti dopo aver incollato.",
+    "options": {
+     "dontModify": "Non Modificare gli Appunti",
+     "copyToClipboard": "Copia negli Appunti"
+    }
+   },
+   "autoSubmit": {
+    "title": "Invio automatico",
+    "description": "Invia automaticamente la combinazione di tasti selezionata dopo l'inserimento del testo. Cmd+Enter si applica su macOS, mentre Windows/Linux usano Super+Enter.",
+    "options": {
+     "off": "Disattivato",
+     "enter": "Invio",
+     "cmdEnter": "Cmd+Invio",
+     "superEnter": "Super+Invio",
+     "ctrlEnter": "Ctrl+Invio"
+    }
+   },
+   "fillerWordRemoval": {
+    "title": "Rimuovi le parole riempitive",
+    "description": "Rimuove le parole di esitazione più comuni dalle trascrizioni. Disattiva per mantenerle."
+   },
+   "overlay": {
+    "position": {
+     "title": "Posizione della Sovrimpressione",
+     "description": "Mostra un feedback visivo in sovrimpressione durante la registrazione e la trascrizione. Su Linux si raccomanda 'Nessuna'.",
+     "options": {
+      "bottom": "In basso",
+      "top": "In alto"
+     }
+    }
+   },
+   "pasteMethod": {
+    "title": "Metodo di Incollaggio",
+    "description": "Scegli come viene inserito il testo. Diretto: simula l'input da tastiera. Nessuno: non incolla, aggiorna solo la cronologia/appunti.",
+    "options": {
+     "clipboard": "Appunti ({{modifier}}+V)",
+     "clipboardCtrlShiftV": "Appunti (Ctrl+Shift+V)",
+     "clipboardShiftInsert": "Appunti (Shift+Insert)",
+     "direct": "Diretto",
+     "none": "Nessuno",
+     "externalScript": "Script esterno"
+    }
+   }
+  },
+  "history": {
+   "title": "Cronologia",
+   "showMore": "Mostra di più",
+   "showLess": "Mostra di meno",
+   "copyToClipboard": "Copia la trascrizione negli appunti",
+   "delete": "Elimina elemento",
+   "empty": "Non ci sono ancora trascrizioni. Comincia a registrare per costruire la tua cronologia!"
+  }
+ }
+}

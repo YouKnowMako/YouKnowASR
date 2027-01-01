@@ -2,7 +2,7 @@
 //! overlay in Rust at 60 fps only while visible, idling at near-zero CPU.
 
 use super::canvas::{Canvas, Fonts};
-use super::draw::{self, HudPhase, RenderInputs, ScopeScratch};
+use super::draw::{self, HandyAnim, HudPhase, RenderInputs, ScopeScratch};
 use super::hex_scope::{self, Scope, Stage};
 use super::win::{self, LayeredWindow};
 use crate::settings::OverlayStyle;
@@ -100,6 +100,8 @@ struct HudRuntime {
     leave_at: Option<Instant>,
     hiding_at: Option<Instant>,
     bubble_alpha: f32,
+    bubble_w: f32,
+    last_text_at: Instant,
     open_t: f32,
     bars: [f32; 9],
     spinner_angle: f32,
@@ -107,6 +109,10 @@ struct HudRuntime {
     scope: Scope,
     last_stage: Option<Stage>,
     cancel_rect: Option<(f32, f32, f32, f32)>,
+    interactive_rect: Option<(f32, f32, f32, f32)>,
+    handy_anim: HandyAnim,
+    finalizing: bool,
+    frame_dt: f32,
     window_pos: (i32, i32),
     window_size: (i32, i32),
     scale: f32,
@@ -134,6 +140,8 @@ impl HudRuntime {
             leave_at: None,
             hiding_at: None,
             bubble_alpha: 0.0,
+            bubble_w: 44.0,
+            last_text_at: now,
             open_t: 0.0,
             bars: [0.15; 9],
             spinner_angle: 0.0,
@@ -141,6 +149,10 @@ impl HudRuntime {
             scope: draw::new_scope(),
             last_stage: None,
             cancel_rect: None,
+            interactive_rect: None,
+            handy_anim: HandyAnim::default(),
+            finalizing: false,
+            frame_dt: 0.016,
             window_pos: (0, 0),
             window_size: (0, 0),
             scale: 1.0,
@@ -154,9 +166,8 @@ impl HudRuntime {
                 let style_changed = cfg.style != self.style;
                 self.style = cfg.style;
                 self.show_text = cfg.show_overlay_text;
-                let (top, gap) = crate::hex_anchor_prefs();
-                self.hex_top = top;
-                self.hex_gap = gap;
+                self.hex_top = cfg.hex_top;
+                self.hex_gap = 24.0;
                 if cfg.style == OverlayStyle::None {
                     window.hide();
                     self.visible = false;
@@ -164,13 +175,49 @@ impl HudRuntime {
                 } else if style_changed && self.visible {
                     self.shown_at = now;
                     self.bubble_alpha = 0.0;
+                    self.bubble_w = 44.0;
+                    self.open_t = 0.0;
+                    self.handy_anim.reset();
                 }
             }
             HudCommand::Show { mode, label } => {
+                let was_hiding = self.hiding_at.is_some();
                 self.hiding_at = None;
-                let phase = HudPhase::from_mode(&mode);
+                let requested = HudPhase::from_mode(&mode);
                 let was_visible = self.visible;
                 let prev = self.phase;
+                let has_live = draw::has_live_text(&self.committed, &self.tentative);
+                let mut phase = requested;
+                self.finalizing = false;
+                if requested == HudPhase::Loading
+                    || (requested == HudPhase::Recording
+                        && (!was_visible || prev != HudPhase::Recording || was_hiding))
+                {
+                    self.committed.clear();
+                    self.tentative.clear();
+                    self.bubble_alpha = 0.0;
+                    self.bubble_w = 44.0;
+                    self.last_text_at = now;
+                }
+                if requested == HudPhase::Processing
+                    && was_visible
+                    && prev == HudPhase::Recording
+                    && has_live
+                {
+                    phase = HudPhase::Recording;
+                    self.finalizing = true;
+                    self.phase_at = now;
+                    self.level = 0.0;
+                    self.loudness = -120.0;
+                } else if requested == HudPhase::Done
+                    && has_live
+                    && self.style == OverlayStyle::HexHud
+                {
+                    phase = HudPhase::Recording;
+                    self.level = 0.0;
+                    self.loudness = -120.0;
+                    self.hiding_at = Some(now);
+                }
                 self.phase = phase;
                 self.label = label;
                 if !was_visible || prev != phase {
@@ -181,6 +228,8 @@ impl HudRuntime {
                     self.open_t = 0.0;
                     self.leave_at = None;
                     self.cancel_rect = None;
+                    self.interactive_rect = None;
+                    self.handy_anim.reset();
                 }
                 if phase == HudPhase::Recording && prev != HudPhase::Recording {
                     self.scope.restart(false);
@@ -188,10 +237,6 @@ impl HudRuntime {
                     self.recording_at = Some(now);
                 } else if phase != HudPhase::Recording {
                     self.recording_at = None;
-                }
-                if phase == HudPhase::Recording || phase == HudPhase::Loading {
-                    self.committed.clear();
-                    self.tentative.clear();
                 }
                 if phase == HudPhase::Idle || phase == HudPhase::Canceled {
                     self.level = 0.0;
@@ -214,7 +259,10 @@ impl HudRuntime {
                     self.preview = false;
                     self.leave_at = None;
                     self.cancel_rect = None;
+                    self.interactive_rect = None;
+                    self.handy_anim.reset();
                     self.bubble_alpha = 0.0;
+                    self.bubble_w = 44.0;
                     self.open_t = 0.0;
                     self.scope.restart(false);
                 }
@@ -223,6 +271,9 @@ impl HudRuntime {
                 committed,
                 tentative,
             } => {
+                if committed != self.committed || tentative != self.tentative {
+                    self.last_text_at = now;
+                }
                 self.committed = committed;
                 self.tentative = tentative;
             }
@@ -233,19 +284,34 @@ impl HudRuntime {
     }
 
     fn tick(&mut self, dt: f32, now: Instant) {
-        let has_text = draw::has_live_text(&self.committed, &self.tentative);
-        let open_target = self.show_text && has_text;
-        if open_target {
-            self.open_t = (self.open_t + dt / 0.46).min(1.0);
-        } else {
-            self.open_t = (self.open_t - dt / 0.46).max(0.0);
+        self.frame_dt = dt;
+        if self.finalizing && now.duration_since(self.phase_at).as_secs_f32() >= 0.35 {
+            self.finalizing = false;
+            self.phase = HudPhase::Processing;
+            self.phase_at = now;
+            self.recording_at = None;
         }
-        let bubble_target = if self.show_text && (has_text || self.preview) {
+        let has_text = draw::has_live_text(&self.committed, &self.tentative);
+        let idle_faded = self.phase == HudPhase::Recording
+            && !self.preview
+            && has_text
+            && now.duration_since(self.last_text_at) > Duration::from_secs(3);
+        let open_target = self.show_text && has_text && !idle_faded;
+        if open_target {
+            self.open_t = (self.open_t + dt / 0.42).min(1.0);
+        } else {
+            self.open_t = (self.open_t - dt / 0.42).max(0.0);
+        }
+        let bubble_target = if self.show_text
+            && self.hiding_at.is_none()
+            && (has_text || self.preview)
+            && !idle_faded
+        {
             1.0
         } else {
             0.0
         };
-        self.bubble_alpha += (bubble_target - self.bubble_alpha) * (1.0 - (-dt / 0.09).exp());
+        self.bubble_alpha += (bubble_target - self.bubble_alpha) * (1.0 - (-dt / 0.11).exp());
         self.spinner_angle = (self.spinner_angle + dt * std::f32::consts::TAU / 0.7)
             % std::f32::consts::TAU;
         let recording = self.phase == HudPhase::Recording;
@@ -298,20 +364,29 @@ impl HudRuntime {
         let (win_x, win_y, phys_w, phys_h);
         match self.style {
             OverlayStyle::HexHud => {
-                let logical_size = {
+                let target_bw = {
                     let inputs = self.inputs(fonts, scale, time, elapsed, pop, open, leave, caret_on);
-                    draw::hex_window_size(fonts, &inputs)
+                    draw::bubble_target_width(fonts, &inputs)
                 };
+                let ease = 1.0 - (-self.frame_dt / 0.10).exp();
+                self.bubble_w += (target_bw - self.bubble_w) * ease;
+                if (target_bw - self.bubble_w).abs() < 0.3 {
+                    self.bubble_w = target_bw;
+                }
+                let inputs = self.inputs(fonts, scale, time, elapsed, pop, open, leave, caret_on);
+                let logical_size = draw::hex_window_size(fonts, &inputs);
                 let w = (logical_size.0 * scale).round().max(1.0) as i32;
                 let h = (logical_size.1 * scale).round().max(1.0) as i32;
-                let margin = (15.0 * scale).round() as i32;
-                let gap = (self.hex_gap as f32 * scale).round() as i32;
+                let edge_gap = (((self.hex_gap as f32) - 15.0).max(0.0) * scale).round() as i32;
+                let p = self.bubble_alpha.clamp(0.0, 1.0);
+                let shift = (9.0 * p * scale).round() as i32;
                 let (wx, wy, ww, wh) = mon.work;
                 win_x = wx + (ww - w) / 2;
                 win_y = if self.hex_top {
-                    wy + margin - gap
+                    (wy + edge_gap - shift).max(wy + (2.0 * scale).round() as i32)
                 } else {
-                    wy + wh - h + margin - gap
+                    (wy + wh - h - edge_gap + shift)
+                        .min(wy + wh - h - (2.0 * scale).round() as i32)
                 };
                 phys_w = w;
                 phys_h = h;
@@ -335,71 +410,41 @@ impl HudRuntime {
                     logical_size.0,
                     logical_size.1,
                 );
-            }
-            OverlayStyle::HexClassic => {
-                let logical_size = {
-                    let inputs = self.inputs(fonts, scale, time, elapsed, pop, open, leave, caret_on);
-                    draw::hex_classic_window_size(fonts, &inputs)
-                };
-                let w = (logical_size.0 * scale).round().max(1.0) as i32;
-                let h = (logical_size.1 * scale).round().max(1.0) as i32;
-                let margin = (15.0 * scale).round() as i32;
-                let gap = (self.hex_gap as f32 * scale).round() as i32;
-                let (wx, wy, ww, wh) = mon.work;
-                win_x = wx + (ww - w) / 2;
-                win_y = if self.hex_top {
-                    wy + margin - gap
-                } else {
-                    wy + wh - h + margin - gap
-                };
-                phys_w = w;
-                phys_h = h;
-                canvas.resize(w as usize, h as usize);
-                let inputs = self.inputs(fonts, scale, time, elapsed, pop, open, leave, caret_on);
-                draw::draw_hex_classic(canvas, fonts, &inputs, logical_size.0, logical_size.1);
+                self.cancel_rect = None;
+                self.interactive_rect = None;
             }
             OverlayStyle::HandyPill => {
                 let w = (draw::HANDY_WINDOW.0 * scale).round() as i32;
                 let h = (draw::HANDY_WINDOW.1 * scale).round() as i32;
                 let (wx, wy, ww, wh) = mon.work;
                 win_x = wx + (ww - w) / 2;
-                win_y = wy + wh - h - (40.0 * scale).round() as i32;
+                win_y = if self.hex_top {
+                    wy + (12.0 * scale).round() as i32
+                } else {
+                    wy + wh - h - (40.0 * scale).round() as i32
+                };
                 phys_w = w;
                 phys_h = h;
                 canvas.resize(w as usize, h as usize);
                 let mut cancel_logical = None;
-                let inputs = self.inputs(fonts, scale, time, elapsed, pop, open, leave, caret_on);
-                draw::draw_handy(canvas, &inputs, &mut cancel_logical);
+                let mut interactive_logical = None;
+                let mut anim = std::mem::take(&mut self.handy_anim);
+                {
+                    let inputs = self.inputs(fonts, scale, time, elapsed, pop, open, leave, caret_on);
+                    draw::draw_handy(
+                        canvas,
+                        &inputs,
+                        &mut cancel_logical,
+                        &mut interactive_logical,
+                        &mut anim,
+                        self.frame_dt,
+                    );
+                }
+                self.handy_anim = anim;
                 self.cancel_rect = cancel_logical;
-            }
-            OverlayStyle::FrostedGlassPill => {
-                let w = (draw::FROSTED_WINDOW.0 * scale).round() as i32;
-                let h = (draw::FROSTED_WINDOW.1 * scale).round() as i32;
-                let (wx, wy, ww, wh) = mon.work;
-                win_x = wx + (ww - w) / 2;
-                win_y = wy + wh - h - (80.0 * scale).round() as i32;
-                phys_w = w;
-                phys_h = h;
-                canvas.resize(w as usize, h as usize);
-                let inputs = self.inputs(fonts, scale, time, elapsed, pop, open, leave, caret_on);
-                draw::draw_frosted(canvas, &inputs);
-                self.cancel_rect = None;
-            }
-            OverlayStyle::TitaniumOrb => {
-                let w = (draw::ORB_WINDOW.0 * scale).round() as i32;
-                let h = (draw::ORB_WINDOW.1 * scale).round() as i32;
-                let (wx, wy, ww, wh) = mon.work;
-                win_x = wx + (ww - w) / 2;
-                win_y = wy + wh - h - (80.0 * scale).round() as i32;
-                phys_w = w;
-                phys_h = h;
-                canvas.resize(w as usize, h as usize);
-                let inputs = self.inputs(fonts, scale, time, elapsed, pop, open, leave, caret_on);
-                draw::draw_orb(canvas, &inputs);
-                self.cancel_rect = None;
+                self.interactive_rect = interactive_logical;
             }
             OverlayStyle::None => return,
-            _ => return,
         }
 
         if hide_fade > 0.0 {
@@ -416,23 +461,32 @@ impl HudRuntime {
             self.leave_at = None;
             self.preview = false;
             self.bubble_alpha = 0.0;
+            self.bubble_w = 44.0;
             self.open_t = 0.0;
+            self.handy_anim.reset();
             self.scope.restart(false);
             return;
         }
         self.window_pos = (win_x, win_y);
         self.window_size = (phys_w, phys_h);
-        if let Some((rx, ry, rw, rh)) = self.cancel_rect {
-            let hit = (
+        let cancel_hit = self.cancel_rect.map(|(rx, ry, rw, rh)| {
+            (
                 win_x + (rx * scale).round() as i32,
                 win_y + (ry * scale).round() as i32,
                 (rw * scale).round() as i32,
                 (rh * scale).round() as i32,
-            );
-            window.set_hit_test_rect(Some(hit));
-        } else {
-            window.set_hit_test_rect(None);
-        }
+            )
+        });
+        window.set_cancel_rect(cancel_hit);
+        let hit_rect = self.interactive_rect.map(|(rx, ry, rw, rh)| {
+            (
+                win_x + (rx * scale).round() as i32,
+                win_y + (ry * scale).round() as i32,
+                (rw * scale).round() as i32,
+                (rh * scale).round() as i32,
+            )
+        }).or(cancel_hit);
+        window.set_hit_test_rect(hit_rect);
         if leave >= 1.0 {
             window.hide();
             window.set_hit_test_rect(None);
@@ -470,9 +524,11 @@ impl HudRuntime {
             open,
             leave,
             bubble_alpha: self.bubble_alpha,
+            bubble_w: self.bubble_w,
             bars: &self.bars,
             spinner_angle: self.spinner_angle,
             caret_on,
+            finalizing: self.finalizing,
         }
     }
 }
@@ -498,6 +554,10 @@ fn run_hud(app: AppHandle, rx: Receiver<HudCommand>) {
                 Err(mpsc::TryRecvError::Empty) => break,
                 Err(mpsc::TryRecvError::Disconnected) => return,
             }
+        }
+        let wheel = win::take_wheel_delta();
+        if wheel != 0.0 {
+            rt.handy_anim.wheel += wheel;
         }
         if win::take_cancel_click() {
             let state = app.state::<Arc<AppState>>();
@@ -594,9 +654,11 @@ fn demo_inputs<'a>(
         open,
         leave: 0.0,
         bubble_alpha: 1.0,
+        bubble_w: 240.0,
         bars: &DEMO_BARS,
         spinner_angle: 0.9,
         caret_on: true,
+        finalizing: false,
     }
 }
 
@@ -697,7 +759,9 @@ pub fn selftest(out_dir: &str) -> Result<String, String> {
             scale,
             HudPhase::Recording, "", "", 1.0, 0.0);
         let mut cancel = None;
-        draw::draw_handy(&mut canvas, &inputs, &mut cancel);
+        let mut interactive = None;
+        let mut anim = HandyAnim::default();
+        draw::draw_handy(&mut canvas, &inputs, &mut cancel, &mut interactive, &mut anim, 0.0);
         write_bmp(&dir.join("06-handy-pill.bmp"), &canvas)?;
         files.push("06-handy-pill.bmp");
     }
@@ -713,7 +777,9 @@ pub fn selftest(out_dir: &str) -> Result<String, String> {
             1.0,
         );
         let mut cancel = None;
-        draw::draw_handy(&mut canvas, &inputs, &mut cancel);
+        let mut interactive = None;
+        let mut anim = HandyAnim::default();
+        draw::draw_handy(&mut canvas, &inputs, &mut cancel, &mut interactive, &mut anim, 0.0);
         write_bmp(&dir.join("07-handy-open.bmp"), &canvas)?;
         files.push("07-handy-open.bmp");
     }
@@ -729,60 +795,46 @@ pub fn selftest(out_dir: &str) -> Result<String, String> {
             1.0,
         );
         let mut cancel = None;
-        draw::draw_handy(&mut canvas, &inputs, &mut cancel);
+        let mut interactive = None;
+        let mut anim = HandyAnim::default();
+        draw::draw_handy(&mut canvas, &inputs, &mut cancel, &mut interactive, &mut anim, 0.0);
         write_bmp(&dir.join("08-handy-working.bmp"), &canvas)?;
         files.push("08-handy-working.bmp");
     }
-    // Frosted Glass Pill
-    {
-        let mut canvas = Canvas::new((272.0 * scale) as usize, (96.0 * scale) as usize);
-        let inputs = demo_inputs(
-            &fonts,
-            scale,
-            HudPhase::Recording, "", "", 1.0, 0.0);
-        draw::draw_frosted(&mut canvas, &inputs);
-        write_bmp(&dir.join("09-frosted.bmp"), &canvas)?;
-        files.push("09-frosted.bmp");
-    }
-    // Titanium Orb
-    {
-        let mut canvas = Canvas::new((140.0 * scale) as usize, (140.0 * scale) as usize);
-        let inputs = demo_inputs(
-            &fonts,
-            scale,
-            HudPhase::Recording, "", "", 1.0, 0.0);
-        draw::draw_orb(&mut canvas, &inputs);
-        write_bmp(&dir.join("10-orb.bmp"), &canvas)?;
-        files.push("10-orb.bmp");
-    }
-    // Hex Classic
-    {
-        let inputs = demo_inputs(
-            &fonts,
-            scale,
-            HudPhase::Recording, "", "", 1.0, 0.0);
-        let (w, h) = draw::CLASSIC_WINDOW;
-        let mut canvas = Canvas::new((w * scale) as usize, (h * scale) as usize);
-        draw::draw_hex_classic(&mut canvas, &fonts, &inputs, w, h);
-        write_bmp(&dir.join("11-hex-classic.bmp"), &canvas)?;
-        files.push("11-hex-classic.bmp");
-    }
-    // Hex Classic with live text
+    // Persian live text (RTL shaping + fallback) in Hex bubble and Handy panel.
     {
         let inputs = demo_inputs(
             &fonts,
             scale,
             HudPhase::Recording,
-            "Hex Classic with live text above the capsule",
-            "still listening",
+            "سلام دنیا، این یک متن آزمایشی فارسی است",
+            "و ادامه جمله",
+            1.1,
             1.0,
-            0.0,
         );
-        let (w, h) = draw::hex_classic_window_size(&fonts, &inputs);
+        let (w, h) = draw::hex_window_size(&fonts, &inputs);
         let mut canvas = Canvas::new((w * scale) as usize, (h * scale) as usize);
-        draw::draw_hex_classic(&mut canvas, &fonts, &inputs, w, h);
-        write_bmp(&dir.join("12-hex-classic-live.bmp"), &canvas)?;
-        files.push("12-hex-classic-live.bmp");
+        draw::draw_hex_scope(&mut canvas, &fonts, &inputs, &scope, &mut scratch, w, h);
+        write_bmp(&dir.join("11-hex-persian.bmp"), &canvas)?;
+        files.push("11-hex-persian.bmp");
+    }
+    {
+        let mut canvas = Canvas::new((400.0 * scale) as usize, (120.0 * scale) as usize);
+        let inputs = demo_inputs(
+            &fonts,
+            scale,
+            HudPhase::Recording,
+            "سلام دنیا، این یک متن آزمایشی فارسی است که چند خطی می‌شود",
+            "و ادامه جمله",
+            1.0,
+            1.0,
+        );
+        let mut cancel = None;
+        let mut interactive = None;
+        let mut anim = HandyAnim::default();
+        draw::draw_handy(&mut canvas, &inputs, &mut cancel, &mut interactive, &mut anim, 0.0);
+        write_bmp(&dir.join("12-handy-persian.bmp"), &canvas)?;
+        files.push("12-handy-persian.bmp");
     }
     let _ = hex_scope::PLATE_HEIGHT;
     Ok(format!("wrote {} selftest frames to {}", files.len(), dir.display()))

@@ -141,7 +141,14 @@ function StatusPillApp() {
         await listen<PillEvent>("youknowasr://pill", (e) => {
           setMode(e.payload.mode);
           setLabel(e.payload.label);
-          if (e.payload.mode === "recording" || e.payload.mode === "loading") {
+          if (
+            e.payload.mode === "recording" ||
+            e.payload.mode === "loading" ||
+            e.payload.mode === "idle" ||
+            e.payload.mode === "canceled" ||
+            e.payload.mode === "error"
+          ) {
+            latestPartialRef.current = { committed: "", tentative: "" };
             setPartial({ committed: "", tentative: "" });
           }
           if (e.payload.mode === "idle" || e.payload.mode === "canceled") {

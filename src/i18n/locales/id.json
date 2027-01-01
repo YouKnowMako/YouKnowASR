@@ -1,0 +1,191 @@
+{
+ "sidebar": {
+  "general": "Umum",
+  "models": "Model",
+  "advanced": "Lanjutan",
+  "postProcessing": "Pascaproses",
+  "history": "Riwayat",
+  "debug": "Debug",
+  "about": "Tentang"
+ },
+ "common": {
+  "playbackPosition": "Posisi pemutaran",
+  "resetSetting": "Atur ulang {{setting}} ke nilai bawaan",
+  "loading": "Memuat...",
+  "delete": "Hapus",
+  "close": "Tutup",
+  "open": "Buka",
+  "copy": "Salin",
+  "clear": "Bersihkan",
+  "noOptionsFound": "Tidak ada opsi yang ditemukan"
+ },
+ "tray": {
+  "settings": "Pengaturan...",
+  "checkUpdates": "Periksa Pembaruan...",
+  "copyLastTranscript": "Salin Transkripsi Terakhir",
+  "unloadModel": "Keluarkan Model dari Memori",
+  "model": "Model",
+  "quit": "Keluar",
+  "cancel": "Batal",
+  "secureInputWarning": "⚠ Pintasan diblokir oleh Secure Input",
+  "language": "Bahasa",
+  "autoLanguage": "Otomatis",
+  "otherLanguages": "Bahasa Lain"
+ },
+ "appLanguage": {
+  "title": "Bahasa Aplikasi",
+  "description": "Ubah bahasa antarmuka Handy"
+ },
+ "settings": {
+  "general": {
+   "shortcut": {
+    "title": "Pintasan Handy",
+    "description": "Atur pintasan keyboard untuk memulai perekaman ucapan-ke-teks",
+    "pressKeys": "Tekan tombol...",
+    "bindings": {
+     "transcribe": {
+      "name": "Pintasan Transkripsi",
+      "description": "Pintasan keyboard untuk merekam dan mentranskripsikan suara Anda."
+     },
+     "cancel": {
+      "name": "Pintasan Batal",
+      "description": "Pintasan keyboard untuk membatalkan perekaman saat ini."
+     }
+    }
+   },
+   "shortcutActivation": {
+    "title": "Perilaku Pintasan",
+    "description": "Pilih cara pintasan transkripsi memulai dan menghentikan perekaman.",
+    "options": {
+     "holdOrToggle": "Otomatis",
+     "pushToTalk": "Tahan",
+     "toggle": "Tekan"
+    },
+    "descriptions": {
+     "hold_or_toggle": "Tahan untuk merekam atau tekan untuk mulai/berhenti",
+     "push_to_talk": "Merekam selama Anda menahan pintasan",
+     "toggle": "Ketuk pintasan untuk mulai merekam, lalu ketuk lagi untuk berhenti"
+    }
+   }
+  },
+  "sound": {
+   "title": "Suara",
+   "microphone": {
+    "title": "Mikrofon",
+    "description": "Pilih perangkat mikrofon yang Anda inginkan",
+    "placeholder": "Pilih mikrofon...",
+    "loading": "Memuat..."
+   },
+   "channel": {
+    "title": "Kanal Masukan",
+    "description": "Pilih kanal masukan yang akan direkam. Gunakan ini jika antarmuka audio Anda memiliki beberapa masukan.",
+    "average": "Rata-ratakan semua kanal",
+    "channel": "Kanal {{n}}"
+   },
+   "audioFeedback": {
+    "label": "Umpan Balik Audio",
+    "description": "Putar suara saat perekaman dimulai dan dihentikan"
+   },
+   "outputDevice": {
+    "title": "Perangkat Keluaran",
+    "description": "Pilih perangkat keluaran audio yang Anda inginkan untuk suara umpan balik",
+    "placeholder": "Pilih perangkat keluaran...",
+    "loading": "Memuat..."
+   },
+   "volume": {
+    "title": "Volume",
+    "description": "Sesuaikan volume suara umpan balik audio"
+   }
+  },
+  "advanced": {
+   "groups": {
+    "app": "Aplikasi",
+    "output": "Keluaran",
+    "transcription": "Transkripsi",
+    "history": "Riwayat",
+    "experimental": "Eksperimental"
+   },
+   "startHidden": {
+    "label": "Mulai dalam Keadaan Tersembunyi",
+    "description": "Jalankan tanpa membuka jendela.",
+    "needsTray": "Memerlukan ikon baki sistem. Tanpanya, menutup jendela akan menutup Handy."
+   },
+   "autostart": {
+    "label": "Jalankan saat Komputer Dinyalakan",
+    "description": "Mulai Handy secara otomatis saat Anda masuk ke komputer."
+   },
+   "showTrayIcon": {
+    "label": "Tampilkan Ikon Baki Sistem",
+    "description": "Tampilkan ikon Handy di baki sistem. Jika nonaktif, menutup jendela akan menutup Handy.",
+    "descriptionMacos": "Tampilkan ikon Handy di bar menu. Jika nonaktif, Handy tetap ada di Dock."
+   },
+   "modelUnload": {
+    "title": "Keluarkan Model dari Memori",
+    "description": "Bebaskan memori GPU/CPU secara otomatis jika model tidak digunakan selama waktu yang ditentukan",
+    "options": {
+     "never": "Tidak Pernah",
+     "immediately": "Segera",
+     "min2": "Setelah 2 menit",
+     "min5": "Setelah 5 menit",
+     "min10": "Setelah 10 menit",
+     "min15": "Setelah 15 menit",
+     "hour1": "Setelah 1 jam",
+     "sec15": "Setelah 15 detik (Debug)"
+    }
+   },
+   "clipboardHandling": {
+    "title": "Penanganan Papan Klip",
+    "description": "Jangan Ubah Papan Klip akan mempertahankan isi papan klip saat ini setelah transkripsi. Salin ke Papan Klip akan membiarkan hasil transkripsi tetap berada di papan klip setelah ditempel.",
+    "options": {
+     "dontModify": "Jangan Ubah Papan Klip",
+     "copyToClipboard": "Salin ke Papan Klip"
+    }
+   },
+   "autoSubmit": {
+    "title": "Kirim Otomatis",
+    "description": "Kirim kombinasi tombol yang dipilih secara otomatis setelah teks dimasukkan. Cmd+Enter berlaku di macOS, sedangkan Windows/Linux menggunakan Super+Enter.",
+    "options": {
+     "off": "Nonaktif",
+     "enter": "Enter",
+     "cmdEnter": "Cmd+Enter",
+     "superEnter": "Super+Enter",
+     "ctrlEnter": "Ctrl+Enter"
+    }
+   },
+   "fillerWordRemoval": {
+    "title": "Hapus Kata Pengisi",
+    "description": "Menghapus kata pengisi umum dari transkripsi. Nonaktifkan untuk mempertahankannya."
+   },
+   "overlay": {
+    "position": {
+     "title": "Posisi Overlay",
+     "description": "Lokasi overlay muncul di layar selama perekaman dan transkripsi.",
+     "options": {
+      "bottom": "Bawah",
+      "top": "Atas"
+     }
+    }
+   },
+   "pasteMethod": {
+    "title": "Metode Tempel",
+    "description": "Pilih cara teks dimasukkan. Langsung: mensimulasikan pengetikan melalui masukan sistem. Tidak Ada: melewati proses tempel dan hanya memperbarui riwayat/papan klip.",
+    "options": {
+     "clipboard": "Papan klip ({{modifier}}+V)",
+     "clipboardCtrlShiftV": "Papan klip (Ctrl+Shift+V)",
+     "clipboardShiftInsert": "Papan klip (Shift+Insert)",
+     "direct": "Langsung",
+     "none": "Tidak Ada",
+     "externalScript": "Skrip Eksternal"
+    }
+   }
+  },
+  "history": {
+   "title": "Riwayat",
+   "showMore": "Tampilkan lebih banyak",
+   "showLess": "Tampilkan lebih sedikit",
+   "copyToClipboard": "Salin transkripsi ke papan klip",
+   "delete": "Hapus entri",
+   "empty": "Belum ada transkripsi. Mulai merekam untuk mengisi riwayat Anda!"
+  }
+ }
+}

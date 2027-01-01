@@ -15,9 +15,6 @@ impl IdlePolicy {
         Self::new(Some(Duration::from_secs(60)))
     }
 
-    pub fn android() -> Self {
-        Self::new(Some(Duration::from_secs(30)))
-    }
 
     pub fn new(timeout: Option<Duration>) -> Self {
         Self {
@@ -117,9 +114,9 @@ mod tests {
     }
 
     #[test]
-    fn immediate_keep_loaded_and_android_default() {
+    fn immediate_keep_loaded_and_short_timeout() {
         let now = Instant::now();
-        let mut policy = IdlePolicy::android();
+        let mut policy = IdlePolicy::new(Some(Duration::from_secs(30)));
         policy.mark_loaded(now).unwrap();
         assert!(!policy.unload_due(now + Duration::from_secs(29)));
         assert!(policy.unload_due(now + Duration::from_secs(30)));

@@ -1,5 +1,4 @@
-use crate::settings::PasteMethod;
-#[cfg(not(target_os = "macos"))]
+use crate::settings::{AutoSubmitKey, ClipboardHandling, PasteMethod};
 use enigo::{Direction, Enigo, Key, Keyboard, Settings};
 use serde::Serialize;
 use std::io::Write;
@@ -80,41 +79,6 @@ pub(crate) fn wtype_usable() -> bool {
     !(de.contains("kde") || de.contains("gnome"))
 }
 
-#[cfg(target_os = "macos")]
-#[path = "macos_input.rs"]
-mod macos_input;
-
-#[cfg(target_os = "macos")]
-pub(crate) use macos_input::{
-    can_post_events as can_post_keyboard_events, insert_transcript as direct_type_text,
-    is_accessibility_trusted as is_macos_accessibility_trusted,
-    prompt_accessibility_permission as prompt_macos_accessibility,
-    send_backspaces as send_macos_backspaces, send_unicode_text as send_macos_unicode_text,
-};
-
-#[cfg(target_os = "macos")]
-pub fn probe_paste_tools() -> PasteToolReport {
-    let trusted = macos_input::is_accessibility_trusted();
-    PasteToolReport {
-        session_type: "macos".into(),
-        desktop: "macOS".into(),
-        wl_copy: false,
-        wtype_usable: false,
-        dotool: false,
-        ydotool: false,
-        portal_ready: trusted,
-        portal_saved_token: trusted,
-        kde_auto_shortcut: false,
-        recommended_fallback: if trusted {
-            "macOS Direct Typing (Accessibility active)".into()
-        } else {
-            "Grant Accessibility access in System Settings -> Privacy & Security -> Accessibility"
-                .into()
-        },
-    }
-}
-
-#[cfg(not(target_os = "macos"))]
 pub fn probe_paste_tools() -> PasteToolReport {
     let wayland = is_wayland();
     let de = desktop_env();
@@ -359,42 +323,6 @@ pub fn write_clipboard(text: &str) -> Result<(), String> {
     write_clipboard_unlocked(text)
 }
 
-/// Paste a single incremental UTF-8 chunk (used by live mode for reliable Malayalam/Unicode
-/// delivery on Wayland where `NotifyKeyboardKeysym` silently drops non-keymap characters).
-/// Serialized against all clipboard operations and never schedules a restore timer mid-session.
-pub fn paste_chunk(text: &str, method: PasteMethod) -> Result<(), String> {
-    if text.is_empty() || method == PasteMethod::CopyOnly {
-        return Ok(());
-    }
-    #[cfg(target_os = "macos")]
-    if method == PasteMethod::DirectType {
-        return macos_input::insert_transcript(text);
-    }
-    let mut state = coordinator()
-        .lock()
-        .map_err(|_| "clipboard coordinator lock poisoned".to_string())?;
-    state.generation = state.generation.saturating_add(1);
-    write_clipboard_unlocked(text)?;
-    if method == PasteMethod::ShiftInsert {
-        write_primary_wayland(text);
-    }
-    if !wait_for_clipboard_settle(text) {
-        // Retry wl-copy once if clipboard daemon lagged behind before sending Ctrl+V.
-        let _ = write_clipboard_unlocked(text);
-        let _ = wait_for_clipboard_settle(text);
-    }
-    let res = if is_wayland() {
-        run_key_chord_wayland(method)
-    } else {
-        run_key_chord_enigo(method)
-    };
-    if res.is_ok() {
-        // Give the focused app time to read this chunk before any subsequent chunk overwrites it.
-        thread::sleep(Duration::from_millis(90));
-    }
-    res
-}
-
 fn run_key_chord_wayland(method: PasteMethod) -> Result<(), String> {
     if wtype_usable() {
         let args: &[&str] = match method {
@@ -403,9 +331,7 @@ fn run_key_chord_wayland(method: PasteMethod) -> Result<(), String> {
             PasteMethod::CtrlShiftV => &[
                 "-M", "ctrl", "-M", "shift", "-k", "v", "-m", "shift", "-m", "ctrl",
             ],
-            #[cfg(target_os = "macos")]
-            PasteMethod::DirectType => return Ok(()),
-            PasteMethod::CopyOnly => return Ok(()),
+            PasteMethod::None => return Ok(()),
         };
         let status = Command::new("wtype")
             .args(args)
@@ -420,9 +346,7 @@ fn run_key_chord_wayland(method: PasteMethod) -> Result<(), String> {
             PasteMethod::ShiftInsert => "key shift+insert\n",
             PasteMethod::CtrlV => "key ctrl+v\n",
             PasteMethod::CtrlShiftV => "key ctrl+shift+v\n",
-            #[cfg(target_os = "macos")]
-            PasteMethod::DirectType => return Ok(()),
-            PasteMethod::CopyOnly => return Ok(()),
+            PasteMethod::None => return Ok(()),
         };
         let mut child = Command::new("dotool")
             .stdin(Stdio::piped())
@@ -444,9 +368,7 @@ fn run_key_chord_wayland(method: PasteMethod) -> Result<(), String> {
             PasteMethod::ShiftInsert => &["key", "42:1", "110:1", "110:0", "42:0"],
             PasteMethod::CtrlV => &["key", "29:1", "47:1", "47:0", "29:0"],
             PasteMethod::CtrlShiftV => &["key", "29:1", "42:1", "47:1", "47:0", "42:0", "29:0"],
-            #[cfg(target_os = "macos")]
-            PasteMethod::DirectType => return Ok(()),
-            PasteMethod::CopyOnly => return Ok(()),
+            PasteMethod::None => return Ok(()),
         };
         let status = Command::new("ydotool")
             .args(args)
@@ -459,12 +381,6 @@ fn run_key_chord_wayland(method: PasteMethod) -> Result<(), String> {
     crate::wayland_paste::send_paste_chord(method)
 }
 
-#[cfg(target_os = "macos")]
-fn run_key_chord_enigo(method: PasteMethod) -> Result<(), String> {
-    macos_input::send_paste_chord(method)
-}
-
-#[cfg(not(target_os = "macos"))]
 fn run_key_chord_enigo(method: PasteMethod) -> Result<(), String> {
     let mut enigo = Enigo::new(&Settings::default()).map_err(|e| format!("enigo init: {e}"))?;
     match method {
@@ -506,17 +422,57 @@ fn run_key_chord_enigo(method: PasteMethod) -> Result<(), String> {
             let _ = enigo.key(Key::Control, Direction::Release);
             res
         }
-        PasteMethod::CopyOnly => Ok(()),
+        PasteMethod::None => Ok(()),
     }
+}
+
+/// Options controlling how a finished transcript is delivered.
+#[derive(Clone, Copy, Debug)]
+pub struct PasteConfig {
+    pub method: PasteMethod,
+    pub clipboard_handling: ClipboardHandling,
+    pub auto_submit: bool,
+    pub auto_submit_key: AutoSubmitKey,
+    pub append_trailing_space: bool,
+}
+
+impl Default for PasteConfig {
+    fn default() -> Self {
+        Self {
+            method: PasteMethod::default(),
+            clipboard_handling: ClipboardHandling::DontModify,
+            auto_submit: false,
+            auto_submit_key: AutoSubmitKey::Enter,
+            append_trailing_space: false,
+        }
+    }
+}
+
+fn send_auto_submit(key: AutoSubmitKey) {
+    thread::sleep(Duration::from_millis(50));
+    let Ok(mut enigo) = Enigo::new(&Settings::default()) else {
+        return;
+    };
+    let _ = match key {
+        AutoSubmitKey::Enter => enigo.key(Key::Return, Direction::Click),
+        AutoSubmitKey::CtrlEnter => (|| -> Result<(), enigo::InputError> {
+            enigo.key(Key::Control, Direction::Press)?;
+            let res = enigo.key(Key::Return, Direction::Click);
+            let _ = enigo.key(Key::Control, Direction::Release);
+            res
+        })(),
+        AutoSubmitKey::SuperEnter => (|| -> Result<(), enigo::InputError> {
+            enigo.key(Key::Meta, Direction::Press)?;
+            let res = enigo.key(Key::Return, Direction::Click);
+            let _ = enigo.key(Key::Meta, Direction::Release);
+            res
+        })(),
+    };
 }
 
 /// Insert transcript on dictation stop. Serialized across concurrent stops and guarded by a
 /// monotonic generation counter so a stale clipboard restore never overwrites a newer transcript.
-pub fn insert_final_text(
-    text: &str,
-    method: PasteMethod,
-    restore_clipboard: bool,
-) -> PasteOutcome {
+pub fn insert_final_text(text: &str, cfg: &PasteConfig) -> PasteOutcome {
     if text.trim().is_empty() {
         return PasteOutcome {
             inserted: false,
@@ -524,14 +480,46 @@ pub fn insert_final_text(
             message: "No speech detected.".into(),
         };
     }
+    let method = cfg.method;
+    let restore_clipboard = cfg.clipboard_handling == ClipboardHandling::DontModify;
+    let paste_text = if cfg.append_trailing_space {
+        format!("{text} ")
+    } else {
+        text.to_string()
+    };
+
+    if method == PasteMethod::None {
+        if cfg.clipboard_handling == ClipboardHandling::CopyToClipboard {
+            if let Err(err) = write_clipboard(&paste_text) {
+                return PasteOutcome {
+                    inserted: false,
+                    copied_to_clipboard: false,
+                    message: format!("Could not copy transcript to clipboard: {err}"),
+                };
+            }
+            return PasteOutcome {
+                inserted: false,
+                copied_to_clipboard: true,
+                message: "Copied transcript to clipboard.".into(),
+            };
+        }
+        return PasteOutcome {
+            inserted: false,
+            copied_to_clipboard: false,
+            message: "Transcript ready.".into(),
+        };
+    }
 
     #[cfg(target_os = "windows")]
-    if method != PasteMethod::CopyOnly {
-        match crate::paste_tx::try_reliable_paste(text, method, restore_clipboard) {
+    {
+        match crate::paste_tx::try_reliable_paste(&paste_text, method, restore_clipboard) {
             Ok(true) => {
+                if cfg.auto_submit {
+                    send_auto_submit(cfg.auto_submit_key);
+                }
                 return PasteOutcome {
                     inserted: true,
-                    copied_to_clipboard: true,
+                    copied_to_clipboard: !restore_clipboard,
                     message: "Transcript inserted.".into(),
                 };
             }
@@ -544,44 +532,7 @@ pub fn insert_final_text(
                             .into(),
                 };
             }
-            Err(_) => {
-                // Fall through to the portable path below.
-            }
-        }
-    }
-
-    #[cfg(target_os = "macos")]
-    if method == PasteMethod::DirectType {
-        match direct_type_text(text) {
-            Ok(()) => {
-                return PasteOutcome {
-                    inserted: true,
-                    copied_to_clipboard: false,
-                    message: "Typed directly into active field.".into(),
-                };
-            }
-            Err(err) => {
-                let copied = write_clipboard(text).is_ok();
-                if copied && err == macos_input::NO_EVENTS && macos_input::is_accessibility_trusted()
-                    && macos_input::paste_from_menu(text).is_some()
-                {
-                    return PasteOutcome {
-                        inserted: true,
-                        copied_to_clipboard: true,
-                        message: "Used the active app’s Edit → Paste command.".into(),
-                    };
-                }
-                let hint = "Check the field before pasting with Cmd+V.";
-                return PasteOutcome {
-                    inserted: false,
-                    copied_to_clipboard: copied,
-                    message: if copied {
-                        format!("Copied to clipboard ({err}). {hint}")
-                    } else {
-                        format!("Direct typing failed ({err}). {hint}")
-                    },
-                };
-            }
+            Err(_) => {}
         }
     }
 
@@ -596,7 +547,7 @@ pub fn insert_final_text(
     state.generation = state.generation.saturating_add(1);
     let current_gen = state.generation;
 
-    let (previous, previous_primary) = if restore_clipboard && method != PasteMethod::CopyOnly {
+    let (previous, previous_primary) = if restore_clipboard {
         let cur_cb = read_clipboard_unlocked();
         let cur_primary = if method == PasteMethod::ShiftInsert {
             read_primary_wayland()
@@ -615,7 +566,7 @@ pub fn insert_final_text(
         (None, None)
     };
 
-    if let Err(err) = write_clipboard_unlocked(text) {
+    if let Err(err) = write_clipboard_unlocked(&paste_text) {
         return PasteOutcome {
             inserted: false,
             copied_to_clipboard: false,
@@ -623,11 +574,11 @@ pub fn insert_final_text(
         };
     }
     if method == PasteMethod::ShiftInsert {
-        write_primary_wayland(text);
+        write_primary_wayland(&paste_text);
     }
 
-    if restore_clipboard && method != PasteMethod::CopyOnly {
-        state.last_dictated_text = Some(text.to_string());
+    if restore_clipboard {
+        state.last_dictated_text = Some(paste_text.clone());
         state.saved_original = Some(previous.clone());
         state.saved_original_primary = Some(previous_primary.clone());
     } else {
@@ -636,15 +587,7 @@ pub fn insert_final_text(
         state.saved_original_primary = None;
     }
 
-    if method == PasteMethod::CopyOnly {
-        return PasteOutcome {
-            inserted: false,
-            copied_to_clipboard: true,
-            message: "Copied transcript to clipboard (copy-only mode).".into(),
-        };
-    }
-
-    let _verified = wait_for_clipboard_settle(text);
+    let _verified = wait_for_clipboard_settle(&paste_text);
     let paste_res = if is_wayland() {
         run_key_chord_wayland(method)
     } else {
@@ -653,8 +596,11 @@ pub fn insert_final_text(
 
     match paste_res {
         Ok(()) => {
+            if cfg.auto_submit {
+                send_auto_submit(cfg.auto_submit_key);
+            }
             if restore_clipboard && (previous.is_some() || previous_primary.is_some()) {
-                let expected = text.to_string();
+                let expected = paste_text.clone();
                 let prev = previous;
                 let prev_primary = previous_primary;
                 let restore_primary = method == PasteMethod::ShiftInsert;
@@ -704,20 +650,15 @@ pub fn insert_final_text(
             }
             PasteOutcome {
                 inserted: true,
-                copied_to_clipboard: true,
+                copied_to_clipboard: !restore_clipboard,
                 message: "Transcript inserted.".into(),
             }
         }
         Err(err) => {
-            // Keep the transcript on the clipboard so the user can paste manually right away.
             state.last_dictated_text = None;
             state.saved_original = None;
             state.saved_original_primary = None;
-            let hint = if cfg!(target_os = "macos") {
-                "Press Cmd+V to paste (grant Accessibility access in System Settings for auto-paste)."
-            } else {
-                "Press Ctrl+V or Shift+Insert to paste."
-            };
+            let hint = "Press Ctrl+V or Shift+Insert to paste.";
             PasteOutcome {
                 inserted: false,
                 copied_to_clipboard: true,

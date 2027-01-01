@@ -581,7 +581,7 @@ mod win {
                 let _ = enigo.key(Key::Shift, Direction::Release);
                 res
             }
-            PasteMethod::CopyOnly => Ok(()),
+            PasteMethod::None => Ok(()),
         }
     }
 
