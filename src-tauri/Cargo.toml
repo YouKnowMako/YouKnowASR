@@ -1,6 +1,6 @@
 [package]
 name = "youknowasr"
-version = "0.4.2"
+version = "0.4.3"
 description = "YouKnowASR: private, offline, CPU-only voice dictation powered by TinyASR v10"
 authors = ["YouKnowMako"]
 homepage = "https://github.com/YouKnowMako/YouKnowASR"
@@ -21,7 +21,7 @@ custom-protocol = ["tauri/custom-protocol"]
 
 [dependencies]
 youknowasr-core = { path = "../core/youknowasr-core" }
-tauri = { version = "2", features = ["tray-icon", "image-png", "macos-private-api"] }
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
 tauri-plugin-autostart = "2"
 tauri-plugin-clipboard-manager = "2"
 tauri-plugin-dialog = "2"
@@ -31,7 +31,7 @@ tauri-plugin-single-instance = "2"
 arboard = { version = "3", default-features = false }
 cpal = "0.15"
 dirs = "6"
-fontdue = "0.9"
+cosmic-text = { version = "0.19", default-features = false, features = ["std", "swash"] }
 enigo = "0.6"
 hound = "3.5"
 serde = { version = "1", features = ["derive"] }

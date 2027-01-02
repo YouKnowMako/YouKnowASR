@@ -1,7 +1,13 @@
 //! Small software rasterizer for the native HUD: premultiplied BGRA pixels,
-//! SDF rounded rectangles and circles, and fontdue glyph blitting.
+//! SDF rounded rectangles and circles, and shaped system-font glyph blitting.
 
-use fontdue::Font;
+use cosmic_text::{
+    Attrs, Buffer, Color as CosmicColor, Ellipsize, EllipsizeHeightLimit, Family, FontSystem, Metrics,
+    Shaping, Style, SwashCache, Weight, Wrap,
+};
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Rgba {
@@ -336,154 +342,410 @@ impl Canvas {
 }
 
 pub struct Fonts {
-    pub regular: Option<Font>,
-    pub bold: Option<Font>,
-    pub italic: Option<Font>,
+    state: RefCell<TextState>,
 }
 
-fn font_dir() -> String {
-    std::env::var("WINDIR").unwrap_or_else(|_| "C:\\Windows".into()) + "\\Fonts\\"
+struct TextState {
+    font_system: FontSystem,
+    cache: SwashCache,
+    shapes: HashMap<ShapeKey, Rc<TextShape>>,
 }
 
-fn load_font(name: &str) -> Option<Font> {
-    let bytes = std::fs::read(format!("{}{}", font_dir(), name)).ok()?;
-    Font::from_bytes(bytes, fontdue::FontSettings::default()).ok()
-}
-
-impl Fonts {
-    pub fn load() -> Self {
-        let regular = load_font("segoeui.ttf").or_else(|| load_font("arial.ttf"));
-        let bold = load_font("segoeuib.ttf");
-        let italic = load_font("segoeuii.ttf");
-        Self {
-            regular,
-            bold,
-            italic,
-        }
-    }
-
-    pub fn pick(&self, weight: FontWeight) -> Option<&Font> {
-        match weight {
-            FontWeight::Regular => self.regular.as_ref(),
-            FontWeight::Bold => self.bold.as_ref().or(self.regular.as_ref()),
-            FontWeight::Italic => self.italic.as_ref().or(self.regular.as_ref()),
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum FontWeight {
     Regular,
     Bold,
     Italic,
 }
 
-pub fn measure_text(font: &Font, text: &str, size: f32) -> f32 {
-    let mut width = 0.0;
-    for ch in text.chars() {
-        let metrics = font.metrics(ch, size);
-        width += metrics.advance_width;
-    }
-    width
+#[derive(Clone, Copy)]
+pub struct Font<'a> {
+    fonts: &'a Fonts,
+    weight: FontWeight,
 }
 
-/// Draws one line of text with its top at `y_top`; returns the advance width.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Ellipsis {
+    None,
+    Start,
+    End,
+}
+
+#[derive(Clone, PartialEq, Eq, Hash)]
+struct ShapeKey {
+    spans: Vec<(String, [u32; 4])>,
+    size_bits: u32,
+    line_height_bits: u32,
+    width_bits: Option<u32>,
+    weight: u8,
+    wrap: bool,
+    ellipsis: u8,
+}
+
+#[derive(Clone, Debug)]
+pub struct TextGlyph {
+    pub cache_key: cosmic_text::CacheKey,
+    pub x: i32,
+    pub y: i32,
+    pub color: Rgba,
+}
+
+#[derive(Clone, Debug)]
+pub struct TextLine {
+    pub top: f32,
+    pub baseline: f32,
+    pub height: f32,
+    pub width: f32,
+    pub rtl: bool,
+    pub glyphs: Vec<TextGlyph>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct TextShape {
+    pub lines: Vec<TextLine>,
+    pub width: f32,
+    pub height: f32,
+}
+
+fn base_family() -> Family<'static> {
+    #[cfg(target_os = "windows")]
+    {
+        Family::Name("Segoe UI")
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        Family::SansSerif
+    }
+}
+
+fn color_key(c: Rgba) -> [u32; 4] {
+    [c.r.to_bits(), c.g.to_bits(), c.b.to_bits(), c.a.to_bits()]
+}
+
+impl Fonts {
+    pub fn load() -> Self {
+        Self {
+            state: RefCell::new(TextState {
+                font_system: FontSystem::new(),
+                cache: SwashCache::new(),
+                shapes: HashMap::new(),
+            }),
+        }
+    }
+
+    pub fn pick(&self, weight: FontWeight) -> Option<Font<'_>> {
+        Some(Font { fonts: self, weight })
+    }
+
+    /// Shapes rich text once and caches the laid-out glyphs. Sizes and widths
+    /// are physical pixels; callers scale logical metrics before calling.
+    pub fn shape_spans(
+        &self,
+        weight: FontWeight,
+        spans: &[(String, Rgba)],
+        size_px: f32,
+        line_height_px: f32,
+        max_width_px: Option<f32>,
+        wrap: bool,
+        ellipsis: Ellipsis,
+    ) -> Rc<TextShape> {
+        let has_text = spans.iter().any(|(text, _)| !text.is_empty());
+        if !has_text {
+            return Rc::new(TextShape::default());
+        }
+        let key = ShapeKey {
+            spans: spans
+                .iter()
+                .map(|(text, color)| (text.clone(), color_key(*color)))
+                .collect(),
+            size_bits: size_px.to_bits(),
+            line_height_bits: line_height_px.to_bits(),
+            width_bits: max_width_px.map(f32::to_bits),
+            weight: match weight {
+                FontWeight::Regular => 0,
+                FontWeight::Bold => 1,
+                FontWeight::Italic => 2,
+            },
+            wrap,
+            ellipsis: match ellipsis {
+                Ellipsis::None => 0,
+                Ellipsis::Start => 1,
+                Ellipsis::End => 2,
+            },
+        };
+        {
+            let state = self.state.borrow();
+            if let Some(hit) = state.shapes.get(&key) {
+                return hit.clone();
+            }
+        }
+
+        let mut state = self.state.borrow_mut();
+        if let Some(hit) = state.shapes.get(&key) {
+            return hit.clone();
+        }
+        let state = &mut *state;
+        let font_system = &mut state.font_system;
+        let default_color = spans
+            .first()
+            .map(|(_, color)| *color)
+            .unwrap_or(Rgba::rgb(1.0, 1.0, 1.0));
+        let weight_value = match weight {
+            FontWeight::Regular | FontWeight::Italic => Weight::NORMAL,
+            FontWeight::Bold => Weight::BOLD,
+        };
+        let style = if weight == FontWeight::Italic {
+            Style::Italic
+        } else {
+            Style::Normal
+        };
+        let make_attrs = |color: Rgba| -> Attrs<'static> {
+            Attrs::new()
+                .family(base_family())
+                .weight(weight_value)
+                .style(style)
+                .color(CosmicColor::rgba(
+                    (color.r.clamp(0.0, 1.0) * 255.0).round() as u8,
+                    (color.g.clamp(0.0, 1.0) * 255.0).round() as u8,
+                    (color.b.clamp(0.0, 1.0) * 255.0).round() as u8,
+                    (color.a.clamp(0.0, 1.0) * 255.0).round() as u8,
+                ))
+        };
+        let default_attrs = make_attrs(default_color);
+        let rich: Vec<(&str, Attrs<'static>)> = spans
+            .iter()
+            .map(|(text, color)| (text.as_str(), make_attrs(*color)))
+            .collect();
+
+        let mut buffer = Buffer::new_empty(Metrics::new(size_px, line_height_px.max(1.0)));
+        buffer.set_wrap(if wrap { Wrap::WordOrGlyph } else { Wrap::None });
+        buffer.set_size(max_width_px, None);
+        buffer.set_ellipsize(match ellipsis {
+            Ellipsis::None => Ellipsize::None,
+            Ellipsis::Start => Ellipsize::Start(EllipsizeHeightLimit::Lines(1)),
+            Ellipsis::End => Ellipsize::End(EllipsizeHeightLimit::Lines(1)),
+        });
+        buffer.set_rich_text(rich, &default_attrs, Shaping::Advanced, None);
+        buffer.shape_until_scroll(font_system, false);
+
+        let mut lines = Vec::new();
+        let mut width = 0.0_f32;
+        let mut height = 0.0_f32;
+        for run in buffer.layout_runs() {
+            let mut glyphs = Vec::with_capacity(run.glyphs.len());
+            let line_width = max_width_px.unwrap_or(run.line_w);
+            let right_offset = if run.rtl {
+                (line_width - run.line_w).max(0.0)
+            } else {
+                0.0
+            };
+            for glyph in run.glyphs {
+                let physical = glyph.physical((-right_offset, run.line_y), 1.0);
+                let color = glyph
+                    .color_opt
+                    .map(|c| {
+                        let (r, g, b, a) = c.as_rgba_tuple();
+                        Rgba::new(
+                            r as f32 / 255.0,
+                            g as f32 / 255.0,
+                            b as f32 / 255.0,
+                            a as f32 / 255.0,
+                        )
+                    })
+                    .unwrap_or(default_color);
+                glyphs.push(TextGlyph {
+                    cache_key: physical.cache_key,
+                    x: physical.x,
+                    y: physical.y,
+                    color,
+                });
+            }
+            width = width.max(run.line_w);
+            height = height.max(run.line_top + run.line_height);
+            lines.push(TextLine {
+                top: run.line_top,
+                baseline: run.line_y,
+                height: run.line_height,
+                width: run.line_w,
+                rtl: run.rtl,
+                glyphs,
+            });
+        }
+        let shape = Rc::new(TextShape { lines, width, height });
+        if state.shapes.len() >= 128 {
+            state.shapes.clear();
+        }
+        state.shapes.insert(key, shape.clone());
+        shape
+    }
+
+    /// Blits a previously shaped text block at a physical-pixel origin.
+    pub fn draw_shape(
+        &self,
+        canvas: &mut Canvas,
+        shape: &TextShape,
+        x: f32,
+        y: f32,
+        alpha: f32,
+    ) {
+        if alpha <= 0.001 || shape.lines.is_empty() {
+            return;
+        }
+        let ox = x.round() as i32;
+        let oy = y.round() as i32;
+        let mut state = self.state.borrow_mut();
+        let state = &mut *state;
+        for line in &shape.lines {
+            blit_line(state, canvas, line, ox, oy, alpha, None);
+        }
+    }
+
+    /// Blits one laid-out line with an optional vertical alpha gradient.
+    pub fn draw_line_faded(
+        &self,
+        canvas: &mut Canvas,
+        line: &TextLine,
+        x: f32,
+        y: f32,
+        alpha: f32,
+        fade: Option<(f32, f32)>,
+    ) {
+        if alpha <= 0.001 || line.glyphs.is_empty() {
+            return;
+        }
+        let ox = x.round() as i32;
+        let oy = y.round() as i32;
+        let mut state = self.state.borrow_mut();
+        let state = &mut *state;
+        blit_line(state, canvas, line, ox, oy, alpha, fade);
+    }
+}
+
+fn blit_line(
+    state: &mut TextState,
+    canvas: &mut Canvas,
+    line: &TextLine,
+    ox: i32,
+    oy: i32,
+    alpha: f32,
+    fade: Option<(f32, f32)>,
+) {
+    let font_system = &mut state.font_system;
+    let cache = &mut state.cache;
+    for glyph in &line.glyphs {
+        let glyph_alpha = glyph.color.a * alpha;
+        if glyph_alpha <= 0.001 {
+            continue;
+        }
+        let base = CosmicColor::rgba(
+            (glyph.color.r.clamp(0.0, 1.0) * 255.0).round() as u8,
+            (glyph.color.g.clamp(0.0, 1.0) * 255.0).round() as u8,
+            (glyph.color.b.clamp(0.0, 1.0) * 255.0).round() as u8,
+            255,
+        );
+        cache.with_pixels(font_system, glyph.cache_key, base, |gx, gy, c| {
+            let coverage = c.a() as f32 / 255.0;
+            if coverage <= 0.0 {
+                return;
+            }
+            let py = oy + glyph.y + gy;
+            let fade_alpha = match fade {
+                Some((top, bottom)) => sstep(top, bottom, py as f32),
+                None => 1.0,
+            };
+            let a = coverage * glyph_alpha * fade_alpha;
+            if a <= 0.0005 {
+                return;
+            }
+            let pixel = Rgba::new(
+                c.r() as f32 / 255.0,
+                c.g() as f32 / 255.0,
+                c.b() as f32 / 255.0,
+                a,
+            );
+            canvas.blend(ox + glyph.x + gx, py, pixel, 1.0);
+        });
+    }
+}
+
+pub fn measure_text(font: Font<'_>, text: &str, size: f32) -> f32 {
+    if text.is_empty() {
+        return 0.0;
+    }
+    let spans = vec![(text.to_string(), Rgba::rgb(1.0, 1.0, 1.0))];
+    font.fonts
+        .shape_spans(
+            font.weight,
+            &spans,
+            size,
+            size * 1.2,
+            None,
+            false,
+            Ellipsis::None,
+        )
+        .width
+}
+
+/// Draws one line of text with its top at y_top; returns the advance width.
+/// Draws one line of text vertically centered on y_center using cap-height centering.
+pub fn draw_text_centered(
+    canvas: &mut Canvas,
+    font: Font<'_>,
+    text: &str,
+    x: f32,
+    y_center: f32,
+    size: f32,
+    color: Rgba,
+    scale: f32,
+) -> f32 {
+    if text.is_empty() {
+        return 0.0;
+    }
+    let spans = vec![(text.to_string(), color)];
+    let shape = font.fonts.shape_spans(
+        font.weight,
+        &spans,
+        size * scale,
+        size * scale * 1.2,
+        None,
+        false,
+        Ellipsis::None,
+    );
+    let baseline_offset = shape
+        .lines
+        .first()
+        .map(|line| line.baseline)
+        .unwrap_or(size * scale * 0.8);
+    let target_baseline = (y_center + size * 0.35) * scale;
+    font.fonts
+        .draw_shape(canvas, &shape, x * scale, target_baseline - baseline_offset, 1.0);
+    shape.width / scale
+}
+
 pub fn draw_text(
     canvas: &mut Canvas,
-    font: &Font,
+    font: Font<'_>,
     text: &str,
     x: f32,
     y_top: f32,
     size: f32,
     color: Rgba,
     scale: f32,
-    shear: f32,
 ) -> f32 {
-    let baseline = (y_top + size * 0.80) * scale;
-    let mut pen = x * scale;
-    for ch in text.chars() {
-        let (metrics, bitmap) = font.rasterize(ch, size * scale);
-        if metrics.width > 0 && metrics.height > 0 {
-            let gx = pen + metrics.xmin as f32;
-            let gy = baseline - (metrics.ymin + metrics.height as i32) as f32;
-            for row in 0..metrics.height {
-                let py = gy.round() as i32 + row as i32;
-                let shift = if shear != 0.0 {
-                    ((baseline - (gy + row as f32)) * shear).round() as i32
-                } else {
-                    0
-                };
-                for col in 0..metrics.width {
-                    let cov = bitmap[row * metrics.width + col] as f32 / 255.0;
-                    if cov > 0.0 {
-                        let px = gx.round() as i32 + col as i32 + shift;
-                        canvas.blend(px, py, color, cov);
-                    }
-                }
-            }
-        }
-        pen += metrics.advance_width;
+    if text.is_empty() {
+        return 0.0;
     }
-    pen / scale - x
-}
-
-/// Truncates `text` with an ellipsis so it fits `max_width`.
-pub fn fit_text(font: &Font, text: &str, size: f32, max_width: f32) -> String {
-    if measure_text(font, text, size) <= max_width {
-        return text.to_string();
-    }
-    let ellipsis = "…";
-    let ell_w = measure_text(font, ellipsis, size);
-    let mut out = String::new();
-    let mut width = 0.0;
-    for ch in text.chars() {
-        let w = font.metrics(ch, size).advance_width;
-        if width + w + ell_w > max_width {
-            break;
-        }
-        out.push(ch);
-        width += w;
-    }
-    out.push('…');
-    out
-}
-
-/// Splits `text` into lines that fit `max_width`, newest lines last.
-pub fn wrap_text(font: &Font, text: &str, size: f32, max_width: f32) -> Vec<String> {
-    let mut lines: Vec<String> = Vec::new();
-    for paragraph in text.split('\n') {
-        let mut current = String::new();
-        let mut current_w = 0.0;
-        for word in paragraph.split_whitespace() {
-            let word_w = measure_text(font, word, size);
-            let space_w = if current.is_empty() {
-                0.0
-            } else {
-                font.metrics(' ', size).advance_width
-            };
-            if !current.is_empty() && current_w + space_w + word_w > max_width {
-                lines.push(std::mem::take(&mut current));
-                current_w = 0.0;
-            }
-            if !current.is_empty() {
-                current.push(' ');
-                current_w += space_w;
-            }
-            if word_w > max_width {
-                let fitted = fit_text(font, word, size, max_width);
-                current.push_str(&fitted);
-                current_w += measure_text(font, &fitted, size);
-            } else {
-                current.push_str(word);
-                current_w += word_w;
-            }
-        }
-        if !current.is_empty() || paragraph.is_empty() {
-            lines.push(current);
-        }
-    }
-    if lines.is_empty() {
-        lines.push(String::new());
-    }
-    lines
+    let spans = vec![(text.to_string(), color)];
+    let shape = font.fonts.shape_spans(
+        font.weight,
+        &spans,
+        size * scale,
+        size * scale * 1.2,
+        None,
+        false,
+        Ellipsis::None,
+    );
+    font.fonts
+        .draw_shape(canvas, &shape, x * scale, y_top * scale, 1.0);
+    shape.width / scale
 }

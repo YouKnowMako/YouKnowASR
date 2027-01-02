@@ -1,4 +1,3 @@
-import Tooltip from "./Tooltip";
 import type { TimedWord } from "../types";
 
 function formatClock(ms: number) {
@@ -31,9 +30,7 @@ export default function TimedText({ words }: { words: TimedWord[] }) {
             {segment.words.map((word, wordIndex) => (
               <span key={wordIndex}>
                 {wordIndex > 0 && !word.join ? " " : ""}
-                <Tooltip text={`${formatClock(word.startMs)} – ${formatClock(word.endMs)}`}>
-                  <span className="cursor-default">{word.text}</span>
-                </Tooltip>
+                {word.text}
               </span>
             ))}
           </p>

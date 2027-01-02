@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { OverlayStyle } from "../types";
 import { getOverlayMeta } from "./catalog";
 import HexScopeCanvas from "./HexScopeCanvas";
@@ -137,7 +137,7 @@ function LiveScrollText({
     <div
       ref={scrollRef}
       tabIndex={-1}
-      className={`tv-overlay-scroll ${light ? "tv-overlay-scroll-light" : ""} min-w-0 whitespace-pre-wrap break-words leading-relaxed ${
+      className={`yk-overlay-scroll ${light ? "yk-overlay-scroll-light" : ""} min-w-0 whitespace-pre-wrap break-words leading-relaxed ${
         maxHeightClass ??
         (preview
           ? "max-h-[4.2em] overflow-hidden"
@@ -210,9 +210,32 @@ function HandyCard({
     const wobble =
       mode === "recording" ? 0.75 + 0.25 * Math.sin(i * 1.1 + level * 9) : 0.15;
     const v = Math.max(0, Math.min(1, level * e * wobble));
-    const h = mode === "recording" ? Math.max(3, Math.min(18, 3 + Math.pow(v, 0.7) * 15)) : 3;
+    const h =
+      mode === "recording"
+        ? Math.max(3, Math.min(18, 3 + Math.pow(v, 0.7) * 15))
+        : 3;
     return h;
   });
+  const textRef = useRef<HTMLDivElement | null>(null);
+  const pinnedRef = useRef(true);
+  const [overflowing, setOverflowing] = useState(false);
+  const stable = committed.trim();
+  const tentativeText = tentative.trim();
+  useLayoutEffect(() => {
+    const el = textRef.current;
+    if (!el) return;
+    if (!hasLive) pinnedRef.current = true;
+    setOverflowing(el.scrollHeight > el.clientHeight + 1);
+    if (pinnedRef.current) el.scrollTop = el.scrollHeight;
+  }, [stable, tentativeText, mode, open, hasLive]);
+  const handleScroll = () => {
+    const el = textRef.current;
+    if (!el) return;
+    pinnedRef.current = el.scrollHeight - el.scrollTop - el.clientHeight <= 16;
+  };
+  const mask = overflowing
+    ? "linear-gradient(to bottom, transparent 0, #000 18px)"
+    : undefined;
 
   return (
     <div
@@ -225,32 +248,45 @@ function HandyCard({
           "width 460ms cubic-bezier(0.22,1,0.36,1), border-radius 460ms cubic-bezier(0.22,1,0.36,1)",
       }}
     >
-      {open && (
-        <div
-          className="flex flex-col justify-end px-[14px] pt-[12px] text-[15px] italic leading-[1.35]"
-          style={{
-            maxHeight: 64,
-            overflow: "hidden",
-            maskImage:
-              "linear-gradient(to bottom, transparent 0, #000 18px)",
-            WebkitMaskImage:
-              "linear-gradient(to bottom, transparent 0, #000 18px)",
-          }}
-        >
-          <div className="min-h-0 overflow-hidden">
-            <span>{committed.trim()}</span>
-            {tentative.trim() && (
-              <>
-                {committed.trim() ? " " : ""}
-                <span>{tentative.trim()}</span>
-              </>
-            )}
-            {mode === "recording" && !preview && (
-              <span className="ml-px inline-block h-[1.02em] w-[2px] translate-y-[3px] rounded-[2px] bg-[#f28cbb] align-baseline tv-handy-caret" />
-            )}
+      <div
+        style={{
+          display: "grid",
+          gridTemplateRows: open ? "1fr" : "0fr",
+          opacity: open ? 1 : 0,
+          transition:
+            "grid-template-rows 440ms cubic-bezier(0.22,1,0.36,1), opacity 260ms ease",
+        }}
+      >
+        <div className="min-h-0 overflow-hidden">
+          <div
+            ref={textRef}
+            onScroll={handleScroll}
+            dir="auto"
+            className="px-[14px] pt-[12px] text-[15px] italic leading-[1.35]"
+            style={{
+              maxHeight: 64,
+              overflowY: open ? "auto" : "hidden",
+              overscrollBehavior: "contain",
+              maskImage: mask,
+              WebkitMaskImage: mask,
+              scrollbarWidth: "none",
+            }}
+          >
+            <div className="min-w-0 whitespace-pre-wrap break-words">
+              {stable && <span>{stable}</span>}
+              {stable && tentativeText ? " " : ""}
+              {tentativeText && (
+                <span className={stable ? "text-[#fbfbfb]/60" : undefined}>
+                  {tentativeText}
+                </span>
+              )}
+              {mode === "recording" && !preview && (
+                <span className="ml-px inline-block h-[1.02em] w-[2px] translate-y-[3px] rounded-[2px] bg-[#f28cbb] align-baseline yk-handy-caret" />
+              )}
+            </div>
           </div>
         </div>
-      )}
+      </div>
       <div
         className="grid h-10 shrink-0 grid-cols-[minmax(22px,1fr)_auto_minmax(22px,1fr)] items-center px-[10px]"
       >
@@ -259,7 +295,7 @@ function HandyCard({
             <span className="block h-[13px] w-[13px] animate-spin rounded-full border-2 border-[rgba(128,128,128,0.2)] border-t-[#f28cbb]" />
           ) : mode === "recording" ? (
             <span className="relative block h-[7px] w-[7px] rounded-full bg-[#f28cbb]">
-              <span className="tv-handy-ping absolute inset-0 rounded-full bg-[#f28cbb]/35" />
+              <span className="yk-handy-ping absolute inset-0 rounded-full bg-[#f28cbb]/35" />
             </span>
           ) : (
             <span className="block h-[7px] w-[7px] rounded-full bg-[#fbfbfb]/30" />
@@ -288,7 +324,7 @@ function HandyCard({
         )}
         <div className="flex items-center gap-[10px] justify-self-end">
           {open && mode === "recording" && !preview && (
-            <span className="text-xs tabular-nums text-[#808080]">0:00</span>
+            <span className="self-center text-xs leading-none tabular-nums text-[#808080]">0:00</span>
           )}
           <button
             type="button"
@@ -445,53 +481,6 @@ export default function OverlayRenderer({
           />
         );
 
-      case "hex_classic": {
-        const active = mode === "recording";
-        const processing = mode === "processing" || mode === "loading";
-        const failed = mode === "error" || mode === "canceled";
-        const stroke = failed
-          ? "rgb(255, 97, 79)"
-          : processing
-            ? "rgb(179, 199, 230)"
-            : "rgb(242, 239, 232)";
-        const points = Array.from({ length: 41 }).map((_, i) => {
-          const x = (i / 40) * 92;
-          const t = i / 40;
-          const env = Math.sin(Math.PI * t);
-          const wave = active
-            ? Math.sin(i * 0.9 + level * 10) * Math.max(0.2, level) * 7.2
-            : processing
-              ? Math.sin(i * 0.6 + 1.4) * 2.4
-              : 0;
-          const y = 10 - wave * env;
-          return `${x.toFixed(1)},${y.toFixed(1)}`;
-        });
-        return (
-          <div
-            className="flex items-center justify-center rounded-full"
-            style={{
-              width: 120,
-              height: 36,
-              background: "rgba(17,17,20,0.94)",
-              boxShadow:
-                "inset 0 0 0 1px rgba(255,255,255,0.11), 0 6px 18px rgba(0,0,0,0.5)",
-            }}
-          >
-            <svg width="92" height="20" viewBox="0 0 92 20" aria-hidden="true">
-              <polyline
-                points={points.join(" ")}
-                fill="none"
-                stroke={stroke}
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                opacity={mode === "idle" || mode === "done" ? 0.5 : 0.95}
-              />
-            </svg>
-          </div>
-        );
-      }
-
       case "none":
       default:
         return null;
@@ -499,7 +488,7 @@ export default function OverlayRenderer({
   };
 
   if (style === "none") return null;
-  const isHexStyle = style === "hex_hud" || style === "hex_classic";
+  const isHexStyle = style === "hex_hud";
   const meta = getOverlayMeta(style);
   const showDrawer =
     !preview && showText && !meta.hasLiveText && hasLive && !isHexStyle;

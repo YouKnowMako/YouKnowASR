@@ -21,14 +21,12 @@ export const OVERLAY_MAX_HEIGHT = 460;
 export const OVERLAY_CATALOG: OverlayMeta[] = [
   { id: "hex_hud", num: "01", name: "Hex Dot Scope", width: 136, height: 56, hasLiveText: true },
   { id: "handy_pill", num: "02", name: "Handy Pill", width: 392, height: 156, hasLiveText: true },
-  { id: "hex_classic", num: "03", name: "Hex Classic", width: 136, height: 56, hasLiveText: true },
-  { id: "frosted_glass_pill", num: "04", name: "Frosted Glass Pill", width: 272, height: 96, hasLiveText: false },
-  { id: "titanium_orb", num: "05", name: "Titanium Orb", width: 140, height: 140, hasLiveText: false },
+  { id: "frosted_glass_pill", num: "03", name: "Frosted Glass Pill", width: 272, height: 96, hasLiveText: false },
+  { id: "titanium_orb", num: "04", name: "Titanium Orb", width: 140, height: 140, hasLiveText: false },
 ];
 
 export const FIXED_OVERLAY_STYLES: OverlayStyle[] = [
   "hex_hud",
-  "hex_classic",
   "handy_pill",
 ];
 

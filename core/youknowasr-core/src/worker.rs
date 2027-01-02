@@ -40,14 +40,6 @@ impl WorkerConfig {
         }
     }
 
-    pub fn android() -> Self {
-        Self {
-            idle_timeout: Some(Duration::from_secs(30)),
-            threads: 2,
-            low_cpu: true,
-            pin_big_cores: true,
-        }
-    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -497,6 +489,7 @@ fn run_worker(
                     emit(&events, &event_notify, WorkerEvent::Loading { generation });
                     match Models::load_file(&model, &vad) {
                         Ok(mut loaded) => {
+                            crate::recognition::attach_para(&mut loaded, &model);
                             loaded.set_threads(effective_threads);
                             loaded_models.push((model, vad, loaded));
                             let _ = idle.mark_loaded(Instant::now());
@@ -599,6 +592,7 @@ fn run_worker(
                     } else {
                         match Models::load_file(&spec.model, &spec.vad) {
                             Ok(mut loaded) => {
+                                crate::recognition::attach_para(&mut loaded, &spec.model);
                                 loaded.set_threads(effective_threads);
                                 let pos = loaded_models.len();
                                 loaded_models.push((spec.model.clone(), spec.vad.clone(), loaded));
@@ -1221,7 +1215,7 @@ fn run_mixed_session<'m>(
     SessionOutcome::Final(committed)
 }
 
-#[cfg(any(target_os = "linux", target_os = "android"))]
+#[cfg(target_os = "linux")]
 fn pin_to_big_cores() -> usize {
     let mut caps = Vec::new();
     for cpu in 0..128usize {
@@ -1257,7 +1251,7 @@ fn pin_to_big_cores() -> usize {
     if rc == 0 { big.len() } else { 0 }
 }
 
-#[cfg(not(any(target_os = "linux", target_os = "android")))]
+#[cfg(not(target_os = "linux"))]
 fn pin_to_big_cores() -> usize {
     0
 }

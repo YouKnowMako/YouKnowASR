@@ -106,6 +106,19 @@ struct PillPayload {
 struct PlaybackPayload {
     id: u64,
     playing: bool,
+    position_ms: u64,
+    duration_ms: u64,
+}
+
+impl PlaybackPayload {
+    fn stopped(id: u64) -> Self {
+        Self {
+            id,
+            playing: false,
+            position_ms: 0,
+            duration_ms: 0,
+        }
+    }
 }
 
 #[derive(Clone, PartialEq, Serialize)]
@@ -402,6 +415,7 @@ fn start_dictation_inner(app: &AppHandle, state: &AppState) -> Result<(), String
         app,
         &state.catalog,
         &mdir,
+        &pack_id,
         &effective_lang,
         mixed_languages,
         secondary_pack.as_deref(),
@@ -740,14 +754,14 @@ fn spawn_event_forwarder(app: AppHandle, state: Arc<AppState>) {
                                 .map(|s| {
                                     (
                                         s.paste_method,
-                                        s.restore_clipboard,
+                                        true,
                                         s.history_enabled,
                                         s.keep_recordings,
                                         s.vocabulary.clone(),
                                         s.history_retention.clone(),
                                     )
                                 })
-                                .unwrap_or((settings::PasteMethod::default(), false, false, false, Vec::new(), "week".into()));
+                                .unwrap_or((settings::PasteMethod::default(), true, false, false, Vec::new(), "week".into()));
                             let app_clone = app.clone();
                             let state_clone = Arc::clone(&state);
                             let final_text = vocabulary::apply(&text, &vocab);
@@ -885,11 +899,7 @@ fn normalize_shortcut(shortcut_str: &str) -> String {
         .split('+')
         .map(|part| match part.trim().to_ascii_lowercase().as_str() {
             "meta" | "win" | "windows" | "os" => "Super".to_string(),
-            #[cfg(target_os = "macos")]
-            "cmd" | "command" => "Super".to_string(),
             "control" => "Ctrl".to_string(),
-            #[cfg(target_os = "macos")]
-            "option" => "Alt".to_string(),
             _ => part.trim().to_string(),
         })
         .filter(|s| !s.is_empty())
@@ -1147,6 +1157,43 @@ fn update_settings(
     if next.compute_device.trim().is_empty() {
         next.compute_device = settings::default_compute_device();
     }
+    next.restore_clipboard = true;
+    if next.mixed_languages {
+        if let Some(pack) = next
+            .active_pack_id
+            .as_deref()
+            .and_then(|id| state.catalog.packs.iter().find(|p| p.id == id))
+        {
+            let primary = next.language.clone();
+            let sec_pack_missing = next
+                .secondary_pack_id
+                .as_deref()
+                .map(|s| s.trim().is_empty())
+                .unwrap_or(true);
+            let sec_pack_same = next.secondary_pack_id.as_deref() == Some(pack.id.as_str());
+            let sec_lang_missing = next
+                .secondary_language
+                .as_deref()
+                .map(|s| s.trim().is_empty())
+                .unwrap_or(true);
+            let sec_lang_same = next
+                .secondary_language
+                .as_deref()
+                .is_some_and(|l| l.eq_ignore_ascii_case(&primary));
+            if sec_lang_missing || sec_lang_same || (sec_pack_missing && pack.languages.len() > 1) {
+                if let Some(other) = pack
+                    .languages
+                    .iter()
+                    .find(|l| !l.eq_ignore_ascii_case(&primary))
+                {
+                    if sec_pack_missing || sec_pack_same || sec_lang_same {
+                        next.secondary_pack_id = Some(pack.id.clone());
+                        next.secondary_language = Some(other.clone());
+                    }
+                }
+            }
+        }
+    }
     let io_guard = state
         .settings_io
         .lock()
@@ -1265,6 +1312,10 @@ fn download_asset(
     state: State<'_, Arc<AppState>>,
     id: String,
 ) -> Result<(), String> {
+    spawn_asset_download(app, Arc::clone(&state), id)
+}
+
+fn spawn_asset_download(app: AppHandle, state: Arc<AppState>, id: String) -> Result<(), String> {
     let cancel = Arc::new(AtomicBool::new(false));
     {
         let mut map = state
@@ -1340,6 +1391,31 @@ fn download_asset(
     Ok(())
 }
 
+/// Downloads any missing required companion assets (VAD, language ID, paragraphing)
+/// in the background so the user never has to manage them in the Models list.
+fn auto_provision_required(app: AppHandle, state: Arc<AppState>) {
+    let mdir = settings::models_dir();
+    let missing: Vec<String> = state
+        .catalog
+        .required_assets
+        .iter()
+        .filter(|asset| state.catalog.verified_asset_path(&asset.id, &mdir).is_err())
+        .map(|asset| asset.id.clone())
+        .collect();
+    if missing.is_empty() {
+        return;
+    }
+    thread::spawn(move || {
+        for id in missing {
+            let mdir = settings::models_dir();
+            if state.catalog.verified_asset_path(&id, &mdir).is_ok() {
+                continue;
+            }
+            let _ = spawn_asset_download(app.clone(), Arc::clone(&state), id);
+        }
+    });
+}
+
 #[tauri::command]
 fn cancel_download(state: State<'_, Arc<AppState>>, id: String) {
     if let Ok(map) = state.download_cancels.lock() {
@@ -1397,10 +1473,24 @@ fn import_local_file(
     Ok(())
 }
 
+fn other_language_in_pack(
+    catalog: &youknowasr_core::catalog::Catalog,
+    pack_id: &str,
+    primary_lang: &str,
+) -> Option<String> {
+    let pack = catalog.packs.iter().find(|p| p.id == pack_id)?;
+    pack.languages
+        .iter()
+        .find(|l| !l.eq_ignore_ascii_case(primary_lang))
+        .cloned()
+}
+
+#[allow(clippy::too_many_arguments)]
 fn resolve_mixed_models(
     app: &AppHandle,
     catalog: &youknowasr_core::catalog::Catalog,
     mdir: &Path,
+    primary_pack: &str,
     primary_lang: &str,
     mixed_enabled: bool,
     secondary_pack: Option<&str>,
@@ -1409,16 +1499,54 @@ fn resolve_mixed_models(
     if !mixed_enabled {
         return (Vec::new(), primary_lang.to_string());
     }
-    let (Some(sec_pack), Some(sec_lang)) = (
-        secondary_pack.filter(|p| !p.trim().is_empty()),
-        secondary_lang.filter(|l| !l.trim().is_empty()),
-    ) else {
-        let _ = app.emit(
-            "youknowasr://notice",
-            format!(
-                "Mixed-language mode needs a second pack and language selected; continuing with '{primary_lang}'."
-            ),
-        );
+    let mut sec_pack = secondary_pack
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+        .map(str::to_string);
+    let mut sec_lang = secondary_lang
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .map(str::to_string);
+    if sec_lang.is_none() {
+        let pack_id = sec_pack.as_deref().unwrap_or(primary_pack);
+        if let Some(other) = other_language_in_pack(catalog, pack_id, primary_lang) {
+            sec_pack = Some(pack_id.to_string());
+            sec_lang = Some(other);
+        }
+    }
+    if sec_lang
+        .as_deref()
+        .is_some_and(|l| l.eq_ignore_ascii_case(primary_lang))
+    {
+        let pack_id = sec_pack.clone().unwrap_or_else(|| primary_pack.to_string());
+        if let Some(other) = other_language_in_pack(catalog, &pack_id, primary_lang) {
+            sec_lang = Some(other);
+        } else if let Some(other) = other_language_in_pack(catalog, primary_pack, primary_lang) {
+            sec_pack = Some(primary_pack.to_string());
+            sec_lang = Some(other);
+        } else {
+            return (Vec::new(), primary_lang.to_string());
+        }
+    }
+    if sec_pack.is_none() {
+        if let Some(lang) = sec_lang.as_deref() {
+            let in_primary = catalog
+                .packs
+                .iter()
+                .find(|p| p.id == primary_pack)
+                .is_some_and(|p| p.languages.iter().any(|l| l.eq_ignore_ascii_case(lang)));
+            if in_primary {
+                sec_pack = Some(primary_pack.to_string());
+            } else if let Some(pack) = catalog
+                .packs
+                .iter()
+                .find(|p| p.languages.iter().any(|l| l.eq_ignore_ascii_case(lang)))
+            {
+                sec_pack = Some(pack.id.clone());
+            }
+        }
+    }
+    let (Some(sec_pack), Some(sec_lang)) = (sec_pack, sec_lang) else {
         return (Vec::new(), primary_lang.to_string());
     };
     if sec_lang.eq_ignore_ascii_case(primary_lang) {
@@ -1428,24 +1556,24 @@ fn resolve_mixed_models(
         let _ = app.emit(
             "youknowasr://notice",
             format!(
-                "Mixed-language mode needs 'tiny-lid' installed (Models tab); continuing with '{primary_lang}'."
+                "The language detector component is still installing; using {primary_lang} for now."
             ),
         );
         return (Vec::new(), primary_lang.to_string());
     }
-    if let Err(err) = catalog.verified_language_paths(sec_pack, sec_lang, mdir) {
+    if let Err(err) = catalog.verified_language_paths(&sec_pack, &sec_lang, mdir) {
         let _ = app.emit(
             "youknowasr://notice",
             format!(
-                "Mixed-language second pack '{sec_pack}' ({sec_lang}) unavailable ({err}); continuing with '{primary_lang}'."
+                "Mixed-language second pack {sec_pack} ({sec_lang}) unavailable ({err}); continuing with {primary_lang}."
             ),
         );
         return (Vec::new(), primary_lang.to_string());
     }
     (
         vec![LanguageModelSpec {
-            pack_id: sec_pack.to_string(),
-            lang: sec_lang.to_string(),
+            pack_id: sec_pack,
+            lang: sec_lang.clone(),
         }],
         format!("{primary_lang}+{sec_lang}"),
     )
@@ -1488,6 +1616,7 @@ fn transcribe_file(
         &app,
         &state.catalog,
         &mdir,
+        &pack_id,
         &language,
         mixed_languages,
         secondary_pack.as_deref(),
@@ -1696,10 +1825,7 @@ fn clear_history(app: AppHandle, state: State<'_, Arc<AppState>>) -> Result<(), 
             current.stop.store(true, Ordering::Relaxed);
             let _ = app.emit(
                 "youknowasr://history-playback",
-                PlaybackPayload {
-                    id: current.id,
-                    playing: false,
-                },
+                PlaybackPayload::stopped(current.id),
             );
         }
     }
@@ -1718,10 +1844,7 @@ fn delete_history_entry(
                 current.stop.store(true, Ordering::Relaxed);
                 let _ = app.emit(
                     "youknowasr://history-playback",
-                    PlaybackPayload {
-                        id: current.id,
-                        playing: false,
-                    },
+                    PlaybackPayload::stopped(current.id),
                 );
             }
         }
@@ -1739,6 +1862,7 @@ fn play_history_audio(
     app: AppHandle,
     state: State<'_, Arc<AppState>>,
     id: u64,
+    start_ms: Option<u64>,
 ) -> Result<(), String> {
     let mut guard = state
         .history_playback
@@ -1751,10 +1875,7 @@ fn play_history_audio(
             drop(guard);
             let _ = app.emit(
                 "youknowasr://history-playback",
-                PlaybackPayload {
-                    id,
-                    playing: false,
-                },
+                PlaybackPayload::stopped(id),
             );
             return Ok(());
         }
@@ -1764,18 +1885,52 @@ fn play_history_audio(
     }
     drop(guard);
     let samples = history::read_audio_samples(id)?;
+    if samples.is_empty() {
+        return Err("recording is empty".into());
+    }
     let stop = Arc::new(AtomicBool::new(false));
+    let duration_ms = ((samples.len() as u64).saturating_mul(1000)) / 16_000;
+    let start = start_ms.unwrap_or(0).min(duration_ms.saturating_sub(1));
+    let control = crate::audio::PlaybackControl::new(samples.len(), start);
     if let Ok(mut guard) = state.history_playback.lock() {
         *guard = Some(HistoryPlayback {
             id,
             stop: Arc::clone(&stop),
+            control: control.clone(),
         });
     }
+    let _ = app.emit(
+        "youknowasr://history-playback",
+        PlaybackPayload {
+            id,
+            playing: true,
+            position_ms: control.position_ms(),
+            duration_ms: control.duration_ms(),
+        },
+    );
     let app_done = app.clone();
     let state_done = Arc::clone(&state);
+    let app_progress = app.clone();
+    let mut last_progress = u64::MAX;
     let res = crate::audio::play_mono_16k(
         samples,
         stop,
+        control,
+        Box::new(move |position_ms, duration_ms| {
+            if position_ms == last_progress {
+                return;
+            }
+            last_progress = position_ms;
+            let _ = app_progress.emit(
+                "youknowasr://history-playback",
+                PlaybackPayload {
+                    id,
+                    playing: true,
+                    position_ms,
+                    duration_ms,
+                },
+            );
+        }),
         Box::new(move || {
             if let Ok(mut guard) = state_done.history_playback.lock() {
                 if guard.as_ref().map(|p| p.id) == Some(id) {
@@ -1784,10 +1939,7 @@ fn play_history_audio(
             }
             let _ = app_done.emit(
                 "youknowasr://history-playback",
-                PlaybackPayload {
-                    id,
-                    playing: false,
-                },
+                PlaybackPayload::stopped(id),
             );
         }),
     );
@@ -1797,12 +1949,30 @@ fn play_history_audio(
                 *guard = None;
             }
         }
+        let _ = app.emit(
+            "youknowasr://history-playback",
+            PlaybackPayload::stopped(id),
+        );
         return Err(err);
     }
-    let _ = app.emit(
-        "youknowasr://history-playback",
-        PlaybackPayload { id, playing: true },
-    );
+    Ok(())
+}
+
+#[tauri::command]
+fn seek_history_audio(
+    state: State<'_, Arc<AppState>>,
+    id: u64,
+    position_ms: u64,
+) -> Result<(), String> {
+    let guard = state
+        .history_playback
+        .lock()
+        .map_err(|_| "playback lock poisoned".to_string())?;
+    if let Some(current) = guard.as_ref() {
+        if current.id == id {
+            current.control.seek_ms(position_ms);
+        }
+    }
     Ok(())
 }
 
@@ -1813,10 +1983,7 @@ fn stop_history_audio(app: AppHandle, state: State<'_, Arc<AppState>>) -> Result
             current.stop.store(true, Ordering::Relaxed);
             let _ = app.emit(
                 "youknowasr://history-playback",
-                PlaybackPayload {
-                    id: current.id,
-                    playing: false,
-                },
+                PlaybackPayload::stopped(current.id),
             );
         }
     }
@@ -1826,103 +1993,6 @@ fn stop_history_audio(app: AppHandle, state: State<'_, Arc<AppState>>) -> Result
 #[tauri::command]
 fn copy_text(text: String) -> Result<(), String> {
     paste::write_clipboard(&text)
-}
-
-#[cfg(target_os = "macos")]
-#[derive(Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct MacosPermissions {
-    accessibility_granted: bool,
-    keyboard_events_allowed: bool,
-}
-
-#[cfg(target_os = "macos")]
-#[tauri::command]
-fn check_macos_permissions() -> MacosPermissions {
-    MacosPermissions {
-        accessibility_granted: paste::is_macos_accessibility_trusted(),
-        keyboard_events_allowed: paste::can_post_keyboard_events(),
-    }
-}
-
-#[cfg(target_os = "macos")]
-#[tauri::command]
-fn request_macos_accessibility() -> bool {
-    let trusted = paste::prompt_macos_accessibility();
-    if !trusted {
-        let _ = std::process::Command::new("open")
-            .arg("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
-            .spawn();
-    }
-    trusted
-}
-
-#[cfg(target_os = "macos")]
-#[tauri::command]
-fn restart_after_accessibility(
-    app: AppHandle,
-    state: tauri::State<'_, Arc<AppState>>,
-) -> Result<(), String> {
-    let permissions = check_macos_permissions();
-    if !permissions.accessibility_granted || permissions.keyboard_events_allowed {
-        return Ok(());
-    }
-    if !matches!(
-        *state
-            .phase
-            .lock()
-            .map_err(|_| "Cannot check recording status")?,
-        SessionPhase::Idle
-    ) || state
-        .file_cancel
-        .lock()
-        .map_err(|_| "Cannot check file status")?
-        .is_some()
-        || !state
-            .download_cancels
-            .lock()
-            .map_err(|_| "Cannot check downloads")?
-            .is_empty()
-    {
-        return Err("Finish dictation, file transcription and downloads before restarting.".into());
-    }
-    app.request_restart();
-    Ok(())
-}
-
-#[cfg(target_os = "macos")]
-#[tauri::command]
-fn request_macos_microphone() -> Result<(), String> {
-    // Briefly open and close default capture stream so macOS triggers the native Mic dialog.
-    let (tx, _rx) = mpsc::sync_channel::<Vec<f32>>(2);
-    match crate::audio::start_capture(None, tx) {
-        Ok(handle) => {
-            drop(handle);
-            Ok(())
-        }
-        Err(err) => {
-            let _ = std::process::Command::new("open")
-                .arg("x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")
-                .spawn();
-            Err(err)
-        }
-    }
-}
-
-#[cfg(target_os = "macos")]
-#[tauri::command]
-fn open_macos_privacy_pane(pane: String) -> Result<(), String> {
-    let url = match pane.as_str() {
-        "microphone" => {
-            "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone"
-        }
-        _ => "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
-    };
-    std::process::Command::new("open")
-        .arg(url)
-        .spawn()
-        .map_err(|e| format!("open System Settings: {e}"))?;
-    Ok(())
 }
 
 fn emit_update_state(app: &AppHandle, state: &AppState) {
@@ -2253,11 +2323,9 @@ fn probe_paste_tools() -> PasteToolReport {
 fn open_models_dir() -> Result<(), String> {
     let dir = settings::models_dir();
     let _ = std::fs::create_dir_all(&dir);
-    #[cfg(target_os = "macos")]
-    let _ = std::process::Command::new("open").arg(&dir).spawn();
     #[cfg(target_os = "windows")]
     let _ = std::process::Command::new("explorer").arg(&dir).spawn();
-    #[cfg(all(not(target_os = "macos"), not(target_os = "windows")))]
+    #[cfg(not(target_os = "windows"))]
     let _ = std::process::Command::new("xdg-open").arg(&dir).spawn();
     Ok(())
 }
@@ -2412,6 +2480,7 @@ pub fn run() {
 
             spawn_event_forwarder(handle.clone(), Arc::clone(&state_for_setup));
             spawn_update_checker(handle.clone(), Arc::clone(&state_for_setup));
+            auto_provision_required(handle.clone(), Arc::clone(&state_for_setup));
             // Silently restore Wayland RemoteDesktop auto-paste session if user previously approved it.
             if wayland_paste::has_saved_token() {
                 thread::spawn(|| {
@@ -2468,18 +2537,9 @@ pub fn run() {
             delete_history_entry,
             get_history_audio,
             play_history_audio,
+            seek_history_audio,
             stop_history_audio,
             copy_text,
-            #[cfg(target_os = "macos")]
-            check_macos_permissions,
-            #[cfg(target_os = "macos")]
-            request_macos_accessibility,
-            #[cfg(target_os = "macos")]
-            restart_after_accessibility,
-            #[cfg(target_os = "macos")]
-            request_macos_microphone,
-            #[cfg(target_os = "macos")]
-            open_macos_privacy_pane,
             probe_paste_tools,
             open_models_dir,
             set_shortcut_paused,

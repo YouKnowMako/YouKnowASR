@@ -4,7 +4,7 @@
   - Light companion:   Light Ink (pure porcelain + solid deep-ink bars)
 
 Outputs canonical masters and sized assets under assets/icons/ and syncs
-desktop (src-tauri/icons, src-tauri/resources) and Android launcher PNGs.
+desktop (src-tauri/icons, src-tauri/resources) icons.
 """
 
 from __future__ import annotations
@@ -20,7 +20,6 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "assets" / "icons"
 TAURI_ICONS = ROOT / "src-tauri" / "icons"
 TAURI_RES = ROOT / "src-tauri" / "resources"
-ANDROID_RES = ROOT / "android" / "app" / "src" / "main" / "res"
 CHROME = "/usr/bin/google-chrome"
 
 # 5-bar diamond-peak geometry (1024x1024 canvas)
@@ -231,7 +230,7 @@ def main() -> int:
         print(f"ERROR: Chrome not found at {CHROME}", file=sys.stderr)
         return 1
 
-    for sub in ("svg", "png", "png-light", "windows", "tray", "android"):
+    for sub in ("svg", "png", "png-light", "windows", "tray"):
         d = OUT / sub
         if d.exists():
             shutil.rmtree(d)
@@ -289,16 +288,7 @@ def main() -> int:
     for name, img in tray_specs.items():
         img.save(OUT / "tray" / name)
 
-    # 5. Android launcher & adaptive layers
-    densities = {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
-    for dens, sz in densities.items():
-        rounded_copy(dark_master, sz, 0.22).save(OUT / "android" / f"ic_launcher_{dens}.png")
-        circle_copy(dark_master, sz).save(OUT / "android" / f"ic_launcher_round_{dens}.png")
-    dark_master.resize((512, 512), Image.Resampling.LANCZOS).save(OUT / "android" / "play-store-512.png")
-    render_svg(mono_svg, OUT / "android" / "ic_launcher_foreground.png", 432, transparent=True)
-    render_svg(mono_svg, OUT / "android" / "ic_launcher_monochrome.png", 432, transparent=True)
-
-    # 6. Sync desktop Tauri icons
+    # 5. Sync desktop Tauri icons
     TAURI_ICONS.mkdir(parents=True, exist_ok=True)
     tauri_map = {
         "32x32.png": 32,
@@ -327,14 +317,7 @@ def main() -> int:
     for name in tray_specs:
         shutil.copy2(OUT / "tray" / name, TAURI_RES / name)
 
-    # 8. Sync Android mipmap PNGs
-    for dens, sz in densities.items():
-        mdir = ANDROID_RES / f"mipmap-{dens}"
-        mdir.mkdir(parents=True, exist_ok=True)
-        rounded_copy(dark_master, sz, 0.22).save(mdir / "ic_launcher.png")
-        circle_copy(dark_master, sz).save(mdir / "ic_launcher_round.png")
-
-    # 9. Write kit README
+    # 7. Write kit README
     (OUT / "README.md").write_text(
         """# YouKnowASR Icons
 
@@ -349,7 +332,6 @@ Finalized brand mark: **Waveform Spark** — 5 symmetrical rounded capsule bars 
 - `png-light/` — light Ink companion PNGs (`16`–`1024px`)
 - `windows/icon.ico` — multi-resolution Windows icon (`16`–`256px`)
 - `tray/` — monochrome tray icons for light/dark panels + status badge icons (`warning`, `recording`, `transcribing`)
-- `android/` — `mdpi`–`xxxhdpi` launcher/round PNGs, Play Store `512px`, adaptive foreground & monochrome layers
 
 Regenerate everything with:
 ```bash

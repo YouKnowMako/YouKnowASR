@@ -49,7 +49,7 @@ LANGUAGE_OVERRIDES = {
 COMPANION_IDS = {
     "silero_vad.onnx.gz": ("required", "silero-vad"),
     "tinylid.bin.gz": ("required", "tiny-lid"),
-    "tinypar.tpar.gz": ("optional", "tiny-par"),
+    "tinypar.tpar.gz": ("required", "tiny-par"),
 }
 
 DISPLAY_NAMES = {
@@ -160,7 +160,7 @@ def generate(tree_path: Path) -> dict:
             pack["unpackedSha256"] = unpacked_sha
         packs.append(pack)
 
-    required_assets.sort(key=lambda a: ["silero-vad", "tiny-lid"].index(a["id"]))
+    required_assets.sort(key=lambda a: ["silero-vad", "tiny-lid", "tiny-par"].index(a["id"]))
     optional_assets.sort(key=lambda a: a["id"])
     packs.sort(
         key=lambda p: (
@@ -169,7 +169,7 @@ def generate(tree_path: Path) -> dict:
         )
     )
 
-    if len(packs) != 38 or len(required_assets) != 2 or len(optional_assets) != 1:
+    if len(packs) != 38 or len(required_assets) != 3 or len(optional_assets) != 0:
         raise ValueError(
             f"unexpected catalog counts: packs={len(packs)} required={len(required_assets)} optional={len(optional_assets)}"
         )

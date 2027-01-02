@@ -44,8 +44,6 @@ pub struct VocabularyEntry {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PasteMethod {
-    #[cfg(target_os = "macos")]
-    DirectType,
     ShiftInsert,
     CtrlV,
     CtrlShiftV,
@@ -54,15 +52,11 @@ pub enum PasteMethod {
 
 impl Default for PasteMethod {
     fn default() -> Self {
-        #[cfg(target_os = "macos")]
-        {
-            Self::DirectType
-        }
         #[cfg(target_os = "linux")]
         {
             Self::ShiftInsert
         }
-        #[cfg(all(not(target_os = "macos"), not(target_os = "linux")))]
+        #[cfg(not(target_os = "linux"))]
         {
             Self::CtrlV
         }
@@ -87,8 +81,8 @@ pub enum OverlayStyle {
     TopEdgeRibbon,
     FloatingDockBar,
     HandyPill,
+    #[serde(alias = "hex_classic")]
     HexHud,
-    HexClassic,
     LiveSubtitleCard,
     GlassSpeechBubble,
     SplitActionCard,
@@ -113,7 +107,7 @@ impl OverlayStyle {
     /// Hex's HUD styles sit fixed like Hex's own overlay: never dragged, and
     /// anchored to the edge of the work area with Hex's gap.
     pub fn is_hex_fixed(self) -> bool {
-        matches!(self, Self::HexHud | Self::HexClassic)
+        matches!(self, Self::HexHud)
     }
 
     /// The overlay styles kept in the picker. Older saved styles migrate to
@@ -124,7 +118,6 @@ impl OverlayStyle {
             Self::None
                 | Self::HandyPill
                 | Self::HexHud
-                | Self::HexClassic
                 | Self::FrostedGlassPill
                 | Self::TitaniumOrb
         )
@@ -145,7 +138,6 @@ impl OverlayStyle {
             Self::FloatingDockBar => (332.0, 98.0),
             Self::HandyPill => (392.0, 156.0),
             Self::HexHud => (136.0, 56.0),
-            Self::HexClassic => (136.0, 56.0),
             Self::LiveSubtitleCard => (400.0, 136.0),
             Self::GlassSpeechBubble => (388.0, 156.0),
             Self::SplitActionCard => (396.0, 140.0),
@@ -196,8 +188,6 @@ pub struct AppSettings {
     #[serde(default)]
     pub start_minimized: bool,
     pub input_device: Option<String>,
-    #[cfg(target_os = "macos")]
-    pub onboarding_completed: bool,
 }
 
 impl Default for AppSettings {
@@ -209,7 +199,7 @@ impl Default for AppSettings {
             min_lid_confidence: 0.60,
             history_enabled: false,
             paste_method: PasteMethod::default(),
-            restore_clipboard: false,
+            restore_clipboard: true,
             sound_effects: true,
             sound_theme: SoundTheme::Builtin,
             update_channel: "stable".into(),
@@ -234,8 +224,6 @@ impl Default for AppSettings {
             autostart: false,
             start_minimized: false,
             input_device: None,
-            #[cfg(target_os = "macos")]
-            onboarding_completed: false,
         }
     }
 }
@@ -299,6 +287,7 @@ pub fn load_settings() -> AppSettings {
     if settings.compute_device.trim().is_empty() {
         settings.compute_device = default_compute_device();
     }
+    settings.restore_clipboard = true;
     settings
 }
 

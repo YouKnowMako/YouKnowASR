@@ -1,4 +1,4 @@
-//! Shared, offline TinyASR model and session policy for desktop and Android adapters.
+//! Shared, offline TinyASR model and session policy for desktop adapters.
 pub mod audio;
 pub mod catalog;
 #[cfg(feature = "download")]

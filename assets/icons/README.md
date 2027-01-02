@@ -11,7 +11,6 @@ Finalized brand mark: **Waveform Spark** — 5 symmetrical rounded capsule bars 
 - `png-light/` — light Ink companion PNGs (`16`–`1024px`)
 - `windows/icon.ico` — multi-resolution Windows icon (`16`–`256px`)
 - `tray/` — monochrome tray icons for light/dark panels + status badge icons (`warning`, `recording`, `transcribing`)
-- `android/` — `mdpi`–`xxxhdpi` launcher/round PNGs, Play Store `512px`, adaptive foreground & monochrome layers
 
 Regenerate everything with:
 ```bash

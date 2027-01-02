@@ -3,16 +3,16 @@ use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::SampleFormat;
 use std::collections::HashMap;
 use std::f32::consts::PI;
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(target_os = "linux")]
 use std::io::Write;
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(target_os = "linux")]
 use std::process::{Command, Stdio};
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(target_os = "linux")]
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Mutex, OnceLock};
 use std::thread;
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(target_os = "linux")]
 static TEMP_WAV_SEQ: AtomicU64 = AtomicU64::new(1);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -510,25 +510,6 @@ fn play_via_cli(theme: SoundTheme, cue: SoundCue) {
     let _ = std::fs::remove_file(&path);
 }
 
-#[cfg(target_os = "macos")]
-fn play_via_cli(theme: SoundTheme, cue: SoundCue) {
-    let samples = samples_for(theme, cue, 44_100);
-    let wav = encode_wav_pcm16(&samples, 44_100);
-    let seq = TEMP_WAV_SEQ.fetch_add(1, Ordering::Relaxed);
-    let path = std::env::temp_dir().join(format!("youknowasr-cue-{}-{seq}.wav", std::process::id()));
-    if std::fs::File::create(&path)
-        .and_then(|mut f| f.write_all(&wav))
-        .is_ok()
-    {
-        let _ = Command::new("afplay")
-            .arg(&path)
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status();
-        let _ = std::fs::remove_file(&path);
-    }
-}
-
 #[cfg(target_os = "windows")]
 #[link(name = "winmm")]
 unsafe extern "system" {
@@ -562,7 +543,7 @@ fn play_via_cli(theme: SoundTheme, cue: SoundCue) {
     }
 }
 
-#[cfg(all(not(target_os = "linux"), not(target_os = "macos"), not(target_os = "windows")))]
+#[cfg(all(not(target_os = "linux"), not(target_os = "windows")))]
 fn play_via_cli(_theme: SoundTheme, _cue: SoundCue) {}
 
 fn sound_thread(rx: mpsc::Receiver<(SoundTheme, SoundCue)>) {

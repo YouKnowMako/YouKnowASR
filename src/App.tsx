@@ -34,10 +34,10 @@ import {
 import YouKnowASRMark from "./components/icons/YouKnowASRMark";
 import ShortcutRecorder from "./components/ShortcutRecorder";
 import OverlayPicker from "./components/OverlayPicker";
-import OnboardingModal from "./components/OnboardingModal";
 import Select, { type SelectOption } from "./components/Select";
 import Tooltip from "./components/Tooltip";
 import TimedText from "./components/TimedText";
+import HistoryScrubber from "./components/HistoryScrubber";
 import { Segmented, Toggle } from "./components/Controls";
 import type {
   AppSettings,
@@ -149,6 +149,15 @@ function formatLanguages(codes: string[]): string {
   return codes.map(languageName).join(" · ");
 }
 
+function otherLanguageForPack(
+  pack: CatalogItemView | undefined,
+  primary: string,
+): string | null {
+  if (!pack) return null;
+  const key = primary.toLowerCase();
+  return pack.languages.find((l) => l.toLowerCase() !== key) ?? null;
+}
+
 function formatBytes(bytes: number): string {
   if (bytes >= 1024 * 1024) {
     return `${(bytes / (1024 * 1024)).toFixed(1)} MiB`;
@@ -227,6 +236,11 @@ export default function App() {
   const [vocabTerm, setVocabTerm] = useState("");
   const [vocabSounds, setVocabSounds] = useState("");
   const [playingId, setPlayingId] = useState<number | null>(null);
+  const [playbackProgress, setPlaybackProgress] = useState<{
+    id: number;
+    positionMs: number;
+    durationMs: number;
+  } | null>(null);
   const [updateState, setUpdateState] = useState<UpdateState | null>(null);
   const [installingUpdate, setInstallingUpdate] = useState(false);
   const [dismissedUpdate, setDismissedUpdate] = useState<string | null>(null);
@@ -349,11 +363,19 @@ export default function App() {
         await listen<HistoryPlaybackEvent>(
           "youknowasr://history-playback",
           (e) => {
-            const { id, playing } = e.payload;
+            const { id, playing, positionMs, durationMs } = e.payload;
             if (playing) {
               setPlayingId(id);
+              setPlaybackProgress({
+                id,
+                positionMs: positionMs ?? 0,
+                durationMs: durationMs ?? 0,
+              });
             } else {
               setPlayingId((prev) => (prev === id ? null : prev));
+              setPlaybackProgress((prev) =>
+                prev && prev.id === id ? null : prev,
+              );
             }
           },
         ),
@@ -432,6 +454,7 @@ export default function App() {
       if (playingId === id) {
         await invoke("stop_history_audio").catch(() => {});
         setPlayingId(null);
+        setPlaybackProgress(null);
       }
       await invoke("delete_history_entry", { id });
       setHistory((prev) => prev.filter((entry) => entry.id !== id));
@@ -563,9 +586,59 @@ export default function App() {
       if (playingId === entry.id) {
         await invoke("stop_history_audio");
         setPlayingId(null);
+        setPlaybackProgress(null);
       } else {
-        await invoke("play_history_audio", { id: entry.id });
+        setPlaybackProgress({
+          id: entry.id,
+          positionMs: 0,
+          durationMs: entry.audioMs ?? 0,
+        });
+        await invoke("play_history_audio", { id: entry.id, startMs: 0 });
       }
+    } catch (err) {
+      setPlaybackProgress(null);
+      setNotice(String(err));
+    }
+  };
+
+  const playHistoryFrom = async (entry: HistoryEntry, positionMs: number) => {
+    const position = Math.max(0, Math.round(positionMs));
+    setPlayingId(entry.id);
+    setPlaybackProgress({
+      id: entry.id,
+      positionMs: position,
+      durationMs: entry.audioMs ?? 0,
+    });
+    try {
+      await invoke("play_history_audio", {
+        id: entry.id,
+        startMs: position,
+      });
+    } catch (err) {
+      setPlayingId((prev) => (prev === entry.id ? null : prev));
+      setPlaybackProgress((prev) =>
+        prev && prev.id === entry.id ? null : prev,
+      );
+      setNotice(String(err));
+    }
+  };
+
+  const seekHistoryTo = async (entry: HistoryEntry, positionMs: number) => {
+    if (playingId !== entry.id) {
+      await playHistoryFrom(entry, positionMs);
+      return;
+    }
+    const position = Math.max(0, Math.round(positionMs));
+    setPlaybackProgress({
+      id: entry.id,
+      positionMs: position,
+      durationMs: entry.audioMs ?? 0,
+    });
+    try {
+      await invoke("seek_history_audio", {
+        id: entry.id,
+        positionMs: position,
+      });
     } catch (err) {
       setNotice(String(err));
     }
@@ -595,30 +668,20 @@ export default function App() {
   );
 
   const pasteMethodOptions = useMemo<SelectOption[]>(() => {
-    const mac = pasteTools?.sessionType === "macos";
     const options: SelectOption[] = [];
-    if (mac) {
-      options.push({
-        value: "direct_type",
-        label: "Direct typing",
-        description: "Types at the cursor without using the clipboard",
-      });
-    }
     options.push({
       value: "ctrl_v",
-      label: mac ? "Cmd+V" : "Ctrl+V",
+      label: "Ctrl+V",
       description: "Paste the finished transcript",
     });
-    if (!mac) {
-      options.push({
-        value: "shift_insert",
-        label: "Shift+Insert",
-        description: "Paste with the Shift+Insert shortcut",
-      });
-    }
+    options.push({
+      value: "shift_insert",
+      label: "Shift+Insert",
+      description: "Paste with the Shift+Insert shortcut",
+    });
     options.push({
       value: "ctrl_shift_v",
-      label: mac ? "Cmd+Shift+V" : "Ctrl+Shift+V",
+      label: "Ctrl+Shift+V",
       description: "Paste using the terminal-style shortcut",
     });
     options.push({
@@ -627,7 +690,7 @@ export default function App() {
       description: "Copy the transcript without pasting",
     });
     return options;
-  }, [pasteTools?.sessionType]);
+  }, []);
 
   const soundThemeOptions: SelectOption[] = [
     {
@@ -727,6 +790,107 @@ export default function App() {
   const secondaryPack = installedPacks.find(
     (p) => p.id === settings?.secondaryPackId,
   );
+  const activeOtherLanguage = otherLanguageForPack(
+    activePack,
+    settings?.language ?? "en",
+  );
+  const canAutoMixSamePack = Boolean(activeOtherLanguage);
+  const resolvedSecondaryLanguage = (() => {
+    const primary = (settings?.language ?? "").toLowerCase();
+    if (
+      settings?.secondaryLanguage &&
+      settings.secondaryLanguage.toLowerCase() !== primary
+    ) {
+      return settings.secondaryLanguage;
+    }
+    if (secondaryPack) {
+      const other = otherLanguageForPack(secondaryPack, settings?.language ?? "en");
+      if (other) return other;
+    }
+    return settings?.secondaryLanguage ?? null;
+  })();
+  const enableAutoMix = () => {
+    if (!settings) return;
+    const primary = settings.language;
+    const activeOther = otherLanguageForPack(activePack, primary);
+    if (activePack && activeOther) {
+      void saveSettings({
+        mixedLanguages: true,
+        secondaryPackId: activePack.id,
+        secondaryLanguage: activeOther,
+      });
+      return;
+    }
+    const fallbackPack = installedPacks.find((p) => {
+      if (p.id === settings.activePackId) return false;
+      return Boolean(otherLanguageForPack(p, primary));
+    });
+    const fallbackLang = fallbackPack
+      ? otherLanguageForPack(fallbackPack, primary)
+      : null;
+    if (fallbackPack && fallbackLang) {
+      void saveSettings({
+        mixedLanguages: true,
+        secondaryPackId: fallbackPack.id,
+        secondaryLanguage: fallbackLang,
+      });
+    } else {
+      void saveSettings({
+        mixedLanguages: false,
+        secondaryPackId: null,
+        secondaryLanguage: null,
+      });
+    }
+  };
+  const selectPrimaryPack = (packId: string) => {
+    const pack = installedPacks.find((p) => p.id === packId);
+    const primary = pack?.languages[0] ?? settings?.language ?? "en";
+    const other = otherLanguageForPack(pack, primary);
+    const patch: Partial<AppSettings> = {
+      activePackId: packId || null,
+      language: primary,
+    };
+    if (pack && other && pack.languages.length === 2) {
+      patch.mixedLanguages = true;
+      patch.secondaryPackId = pack.id;
+      patch.secondaryLanguage = other;
+    } else if (settings?.mixedLanguages && pack && other) {
+      if (
+        settings.secondaryPackId === pack.id ||
+        settings.secondaryPackId === settings.activePackId ||
+        (settings.secondaryLanguage ?? "").toLowerCase() === primary.toLowerCase()
+      ) {
+        patch.secondaryPackId = pack.id;
+        patch.secondaryLanguage = other;
+      }
+    } else if (settings?.secondaryPackId === packId) {
+      patch.mixedLanguages = false;
+      patch.secondaryPackId = null;
+      patch.secondaryLanguage = null;
+    }
+    void saveSettings(patch);
+  };
+  const selectPrimaryLanguage = (value: string) => {
+    const patch: Partial<AppSettings> = { language: value };
+    if (settings?.mixedLanguages) {
+      const samePack = settings.secondaryPackId === settings.activePackId || !settings.secondaryPackId;
+      const secondaryClash = (settings.secondaryLanguage ?? "").toLowerCase() === value.toLowerCase();
+      if (samePack || secondaryClash) {
+        const other = otherLanguageForPack(activePack, value);
+        if (other) {
+          patch.secondaryPackId = activePack?.id ?? settings.activePackId;
+          patch.secondaryLanguage = other;
+        }
+      }
+    }
+    void saveSettings(patch);
+  };
+  const selectSecondaryPack = (value: string) => {
+    const pack = installedPacks.find((p) => p.id === value);
+    const primary = settings?.language ?? "en";
+    const other = pack ? otherLanguageForPack(pack, primary) ?? pack.languages[0] ?? null : null;
+    void saveSettings({ secondaryPackId: value || null, secondaryLanguage: other });
+  };
   const hasMlEnPair = useMemo(() => {
     const hasMl = installedPacks.some(
       (p) => p.id === "ta-te-kn-ml" && p.languages.includes("ml"),
@@ -790,20 +954,6 @@ export default function App() {
 
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-[#0b0c0e] text-zinc-100">
-      {pasteTools?.sessionType === "macos" && settings && !settings.onboardingCompleted && (
-        <OnboardingModal
-          settings={settings}
-          status={status}
-          catalog={catalog}
-          downloads={downloads}
-          onSaveSettings={saveSettings}
-          onDownload={handleDownload}
-          onComplete={async () => {
-            await saveSettings({ onboardingCompleted: true });
-            setPasteTools(await invoke<PasteToolReport>("probe_paste_tools"));
-          }}
-        />
-      )}
       {/* Sidebar */}
       <aside className="flex w-56 shrink-0 flex-col border-r border-zinc-800/80 bg-[#0e0f12] p-3">
         <div className="mb-5 flex items-center gap-2.5 px-2 pt-1">
@@ -845,9 +995,9 @@ export default function App() {
             <span>Model</span>
             <span
               className={`h-1.5 w-1.5 rounded-full ${
-                modelReady
+                status?.workerAlive
                   ? "bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.6)]"
-                  : "bg-amber-400"
+                  : "bg-zinc-600"
               }`}
             />
           </div>
@@ -861,7 +1011,7 @@ export default function App() {
                 )}
               </div>
               <div className="mt-0.5 truncate text-[10px] text-zinc-500">
-                {status?.workerAlive ? "Loaded in worker" : "Ready when needed"}
+                {status?.workerAlive ? "Model loaded" : "Model not loaded"}
               </div>
             </>
           ) : (
@@ -975,13 +1125,7 @@ export default function App() {
                       label: formatLanguages(p.languages),
                       description: p.displayName,
                     }))}
-                    onChange={(value) => {
-                      const pack = installedPacks.find((p) => p.id === value);
-                      void saveSettings({
-                        activePackId: value || null,
-                        language: pack?.languages[0] ?? settings?.language ?? "en",
-                      });
-                    }}
+                    onChange={(value) => selectPrimaryPack(value)}
                   />
                   <Select
                     label="Dictation language"
@@ -989,7 +1133,7 @@ export default function App() {
                     options={(
                       activePack?.languages ?? [settings?.language ?? "en"]
                     ).map((l) => ({ value: l, label: languageName(l) }))}
-                    onChange={(value) => void saveSettings({ language: value })}
+                    onChange={(value) => selectPrimaryLanguage(value)}
                   />
                 </div>
               </div>
@@ -997,8 +1141,9 @@ export default function App() {
               {!modelReady && (
                 <div className="flex items-center justify-between gap-3 rounded-xl border border-amber-500/25 bg-amber-500/8 px-3.5 py-2.5 text-xs text-amber-200/90">
                   <span>
-                    Install <strong>silero-vad</strong> and a language pack to
-                    start dictating.
+                    Download a language pack to start dictating. Required
+                    voice detection, language ID, and paragraphing install
+                    automatically in the background.
                   </span>
                   <button
                     onClick={() => setTab("models")}
@@ -1082,7 +1227,7 @@ export default function App() {
                   </div>
                 </div>
 
-                {(hasMlEnPair || settings?.mixedLanguages) && (
+                {(hasMlEnPair || canAutoMixSamePack || settings?.mixedLanguages) && (
                   <div className="mt-4 flex items-center justify-between gap-3 border-t border-zinc-800/70 pt-3">
                     <div className="flex min-w-0 items-center gap-2 text-xs text-zinc-300">
                       <Languages className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
@@ -1094,39 +1239,38 @@ export default function App() {
                           </span>
                           <span className="text-zinc-600">⇄</span>
                           <span className="rounded-md bg-zinc-800 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-zinc-200">
-                            {settings.secondaryLanguage ?? secondaryPack?.languages[0] ?? "—"}
+                            {resolvedSecondaryLanguage ?? activeOtherLanguage ?? secondaryPack?.languages[0] ?? "—"}
                           </span>
                         </span>
                       ) : (
                         <span className="text-zinc-500">Off</span>
                       )}
-                      {settings?.mixedLanguages && !status?.lidInstalled && (
-                        <span className="truncate text-[11px] text-amber-300/80">
-                          · needs tiny-lid in Models
-                        </span>
-                      )}
                     </div>
-                    {hasMlEnPair ? (
-                      <button
-                        type="button"
-                        onClick={toggleMlEnMix}
-                        className={`rounded-md border px-2.5 py-1 text-[11px] font-medium transition ${
-                          isMlEnMixed
-                            ? "border-zinc-200 bg-zinc-100 text-zinc-950"
-                            : "border-zinc-700 text-zinc-300 hover:border-zinc-500 hover:text-white"
-                        }`}
-                      >
-                        {isMlEnMixed ? "On" : "Turn on"}
-                      </button>
-                    ) : (
+                    {settings?.mixedLanguages ? (
                       <button
                         type="button"
                         onClick={() => void saveSettings({ mixedLanguages: false })}
-                        className="rounded-md border border-zinc-700 px-2.5 py-1 text-[11px] text-zinc-300 hover:border-zinc-500 hover:text-white"
+                        className="rounded-md border border-zinc-700 px-2.5 py-1 text-[11px] font-medium text-zinc-300 hover:border-zinc-500 hover:text-white"
                       >
                         Turn off
                       </button>
-                    )}
+                    ) : hasMlEnPair && !canAutoMixSamePack ? (
+                      <button
+                        type="button"
+                        onClick={toggleMlEnMix}
+                        className="rounded-md border border-zinc-700 px-2.5 py-1 text-[11px] font-medium text-zinc-300 hover:border-zinc-500 hover:text-white"
+                      >
+                        Turn on
+                      </button>
+                    ) : canAutoMixSamePack ? (
+                      <button
+                        type="button"
+                        onClick={enableAutoMix}
+                        className="rounded-md border border-zinc-700 px-2.5 py-1 text-[11px] font-medium text-zinc-300 hover:border-zinc-500 hover:text-white"
+                      >
+                        Turn on
+                      </button>
+                    ) : null}
                   </div>
                 )}
               </div>
@@ -1266,15 +1410,7 @@ export default function App() {
                             <>
                               {item.kind === "pack" && (
                                 <button
-                                  onClick={() =>
-                                    void saveSettings({
-                                      activePackId: item.id,
-                                      language:
-                                        item.languages[0] ??
-                                        settings?.language ??
-                                        "en",
-                                    })
-                                  }
+                                  onClick={() => selectPrimaryPack(item.id)}
                                   className={`rounded-lg px-2.5 py-1 text-xs font-medium ${
                                     isActive
                                       ? "bg-zinc-100 text-zinc-950"
@@ -1459,6 +1595,7 @@ export default function App() {
                           // ignore
                         }
                         setPlayingId(null);
+                        setPlaybackProgress(null);
                         await invoke("clear_history");
                         setHistory([]);
                       }}
@@ -1504,10 +1641,16 @@ export default function App() {
                     const expanded = expandedHistory === entry.id;
                     const long =
                       entry.text.length > 180 ||
-                      entry.text.split("\n").length > 3 ||
-                      (entry.words?.length ?? 0) > 0;
+                      entry.text.split("\n").length > 3;
                     const copyKey = `history-${entry.id}`;
                     const playing = playingId === entry.id;
+                    const progress =
+                      playbackProgress?.id === entry.id
+                        ? playbackProgress
+                        : null;
+                    const audioDuration =
+                      progress?.durationMs || entry.audioMs || 0;
+                    const audioPosition = playing ? progress?.positionMs ?? 0 : 0;
                     return (
                       <div
                         key={entry.id}
@@ -1524,7 +1667,7 @@ export default function App() {
                                   onClick={() => void toggleHistoryAudio(entry)}
                                   className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border transition ${
                                     playing
-                                      ? "border-sky-400/60 bg-sky-500/15 text-sky-200"
+                                      ? "border-zinc-500 bg-zinc-800 text-zinc-100"
                                       : "border-zinc-700 text-zinc-200 hover:border-zinc-500 hover:bg-zinc-800"
                                   }`}
                                 >
@@ -1591,6 +1734,14 @@ export default function App() {
                           >
                             {entry.text}
                           </p>
+                        )}
+                        {entry.audioFile && audioDuration > 0 && (
+                          <HistoryScrubber
+                            durationMs={audioDuration}
+                            positionMs={audioPosition}
+                            playing={playing}
+                            onCommit={(ms) => void seekHistoryTo(entry, ms)}
+                          />
                         )}
                         {long && (
                           <button
@@ -1817,10 +1968,31 @@ export default function App() {
                   />
                 </div>
 
+                <div className="border-t border-zinc-800/70 pt-3">
+                  <label className="flex items-center justify-between gap-4">
+                    <div>
+                      <div className="font-medium">
+                        Show live text in overlay
+                      </div>
+                      <div className="text-xs text-zinc-500">
+                        Display the live transcript inside the overlay. Off
+                        keeps compact styles as a small pill.
+                      </div>
+                    </div>
+                    <Toggle
+                      label="Show live text in overlay"
+                      checked={settings.showOverlayText}
+                      onChange={(next) =>
+                        void saveSettings({ showOverlayText: next })
+                      }
+                    />
+                  </label>
+                </div>
+
                 <div className="flex items-center justify-between gap-4 border-t border-zinc-800/70 pt-3">
                   <div>
                     <div className="flex items-center gap-2 font-medium">
-                      {pasteTools?.sessionType === "macos" ? "Input method" : "Paste method"}
+                      Paste method
                       {pasteTools?.sessionType === "wayland" &&
                         !pasteTools.wtypeUsable &&
                         !pasteTools.dotool &&
@@ -1832,9 +2004,7 @@ export default function App() {
                         )}
                     </div>
                     <div className="text-xs text-zinc-500">
-                      {settings.pasteMethod === "direct_type"
-                        ? "Types straight at your active cursor without using the clipboard"
-                        : "Pastes the finished text straight into your active field on stop"}
+                      Pastes the finished text straight into your active field on stop
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
@@ -1922,25 +2092,6 @@ export default function App() {
                 <label className="flex items-center justify-between gap-4 border-t border-zinc-800/70 pt-3">
                   <div>
                     <div className="font-medium">
-                      Show live text in overlay
-                    </div>
-                    <div className="text-xs text-zinc-500">
-                      Display the full live transcript in the floating overlay
-                      (expands compact styles with a text chip)
-                    </div>
-                  </div>
-                  <Toggle
-                    label="Show live text in overlay"
-                    checked={settings.showOverlayText}
-                    onChange={(next) =>
-                      void saveSettings({ showOverlayText: next })
-                    }
-                  />
-                </label>
-
-                <label className="flex items-center justify-between gap-4 border-t border-zinc-800/70 pt-3">
-                  <div>
-                    <div className="font-medium">
                       Live typing in input field
                     </div>
                     <div className="text-xs text-zinc-500">
@@ -1966,8 +2117,8 @@ export default function App() {
                         Auto-mix languages
                       </div>
                       <div className="text-xs text-zinc-500">
-                        Switch between two installed languages on natural pauses
-                        without changing packs (requires tiny-lid)
+                        Switch between two languages on natural pauses. Two-language
+                        packs configure this automatically.
                       </div>
                     </div>
                     <div className="flex items-center gap-2">
@@ -1984,18 +2135,10 @@ export default function App() {
                         label="Auto-mix languages"
                         checked={settings.mixedLanguages}
                         onChange={(enabled) => {
-                          if (enabled && !settings.secondaryPackId) {
-                            const fallback = installedPacks.find(
-                              (p) => p.id !== settings.activePackId,
-                            );
-                            void saveSettings({
-                              mixedLanguages: true,
-                              secondaryPackId: fallback?.id ?? null,
-                              secondaryLanguage:
-                                fallback?.languages[0] ?? null,
-                            });
+                          if (enabled) {
+                            enableAutoMix();
                           } else {
-                            void saveSettings({ mixedLanguages: enabled });
+                            void saveSettings({ mixedLanguages: false });
                           }
                         }}
                       />
@@ -2011,7 +2154,8 @@ export default function App() {
                           <span className="text-zinc-600">⇄</span>
                           <span className="rounded-md bg-zinc-800 px-2 py-1 text-[11px] font-semibold text-zinc-100">
                             {languageName(
-                              settings.secondaryLanguage ??
+                              resolvedSecondaryLanguage ??
+                                activeOtherLanguage ??
                                 secondaryPack?.languages[0] ??
                                 "—",
                             )}
@@ -2022,29 +2166,38 @@ export default function App() {
                             label="Second language pack"
                             value={settings.secondaryPackId ?? ""}
                             placeholder="Select pack…"
-                            options={installedPacks.map((p) => ({
-                              value: p.id,
-                              label: formatLanguages(p.languages),
-                              description: p.displayName,
-                            }))}
-                            onChange={(value) => {
-                              const pack = installedPacks.find((p) => p.id === value);
-                              void saveSettings({
-                                secondaryPackId: value || null,
-                                secondaryLanguage: pack?.languages[0] ?? null,
-                              });
-                            }}
+                            options={[...installedPacks]
+                              .sort(
+                                (a, b) =>
+                                  Number(b.id === settings.activePackId) -
+                                  Number(a.id === settings.activePackId),
+                              )
+                              .map((p) => ({
+                                value: p.id,
+                                label: formatLanguages(p.languages),
+                                description:
+                                  p.id === settings.activePackId
+                                    ? "Same pack"
+                                    : p.displayName,
+                              }))}
+                            onChange={(value) => selectSecondaryPack(value)}
                           />
                           <Select
                             label="Second language"
-                            value={settings.secondaryLanguage ?? ""}
+                            value={resolvedSecondaryLanguage ?? ""}
                             placeholder="Select language…"
                             options={(
                               secondaryPack?.languages ??
-                              (settings.secondaryLanguage
-                                ? [settings.secondaryLanguage]
+                              (resolvedSecondaryLanguage
+                                ? [resolvedSecondaryLanguage]
                                 : [])
-                            ).map((l) => ({ value: l, label: languageName(l) }))}
+                            )
+                              .filter(
+                                (l) =>
+                                  l.toLowerCase() !==
+                                  (settings.language ?? "").toLowerCase(),
+                              )
+                              .map((l) => ({ value: l, label: languageName(l) }))}
                             onChange={(value) =>
                               void saveSettings({
                                 secondaryLanguage: value || null,
@@ -2053,11 +2206,6 @@ export default function App() {
                           />
                         </div>
                       </div>
-                      {!status?.lidInstalled && (
-                        <div className="mt-2 text-[11px] text-amber-300/80">
-                          Install tiny-lid in Models to enable auto-mixing.
-                        </div>
-                      )}
                     </div>
                   )}
                 </div>
@@ -2292,54 +2440,6 @@ export default function App() {
                 </label>
               </div>
 
-              {pasteTools?.sessionType === "macos" && (
-                <div className="rounded-xl border border-zinc-800 bg-[#111216] p-4 text-xs text-zinc-400">
-                  <div className="mb-1.5 flex items-center justify-between gap-3">
-                    <span className="font-medium text-zinc-200">
-                      macOS Direct Typing & Permissions
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => void saveSettings({ onboardingCompleted: false })}
-                      className="rounded-md border border-zinc-700 px-2.5 py-1 text-[11px] text-zinc-200 hover:bg-zinc-800"
-                    >
-                      Run setup guide
-                    </button>
-                  </div>
-                  If typing falls back to the clipboard, allow YouKnowASR in
-                  System Settings → Privacy &amp; Security → Accessibility,
-                  then quit and reopen the app.
-                </div>
-              )}
-              {pasteTools && pasteTools.sessionType !== "macos" && (
-                <div className="rounded-xl border border-zinc-800 bg-[#111216] p-4 text-xs text-zinc-400">
-                  <div className="mb-1.5 font-medium text-zinc-200">
-                    Detected desktop paste tools
-                  </div>
-                  <div>
-                    Session: <span className="text-zinc-200">{pasteTools.sessionType}</span> ·{" "}
-                    wl-copy:{" "}
-                    <span className="text-zinc-200">
-                      {pasteTools.wlCopy ? "yes" : "no"}
-                    </span>{" "}
-                    · wtype:{" "}
-                    <span className="text-zinc-200">
-                      {pasteTools.wtypeUsable ? "usable" : "skipped/missing"}
-                    </span>{" "}
-                    · dotool:{" "}
-                    <span className="text-zinc-200">
-                      {pasteTools.dotool ? "yes" : "no"}
-                    </span>{" "}
-                    · ydotool:{" "}
-                    <span className="text-zinc-200">
-                      {pasteTools.ydotool ? "yes" : "no"}
-                    </span>
-                  </div>
-                  <div className="mt-1 text-zinc-300">
-                    Fallback: {pasteTools.recommendedFallback}
-                  </div>
-                </div>
-              )}
             </div>
           )}
 
@@ -2351,9 +2451,6 @@ export default function App() {
                   <h1 className="text-xl font-semibold tracking-tight">
                     YouKnowASR {appVersion}
                   </h1>
-                  <p className="text-xs text-zinc-400">
-                    com.youknowmako.youknowasr · CPU-only · Offline-first
-                  </p>
                 </div>
               </div>
 

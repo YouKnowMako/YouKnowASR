@@ -41,6 +41,7 @@ pub struct UpdateState {
 pub struct HistoryPlayback {
     pub id: u64,
     pub stop: Arc<AtomicBool>,
+    pub control: crate::audio::PlaybackControl,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -204,28 +205,6 @@ impl AppState {
     pub fn catalog_view(&self) -> Vec<CatalogItemView> {
         let mdir = settings::models_dir();
         let mut out = Vec::new();
-        for asset in &self.catalog.required_assets {
-            out.push(CatalogItemView {
-                id: asset.id.clone(),
-                kind: "required".into(),
-                display_name: asset.id.clone(),
-                filename: asset.filename.clone(),
-                languages: Vec::new(),
-                bytes: asset.bytes,
-                installed: self.catalog.verified_asset_path(&asset.id, &mdir).is_ok(),
-            });
-        }
-        for asset in &self.catalog.optional_assets {
-            out.push(CatalogItemView {
-                id: asset.id.clone(),
-                kind: "optional".into(),
-                display_name: asset.id.clone(),
-                filename: asset.filename.clone(),
-                languages: Vec::new(),
-                bytes: asset.bytes,
-                installed: self.catalog.verified_asset_path(&asset.id, &mdir).is_ok(),
-            });
-        }
         for pack in &self.catalog.packs {
             out.push(CatalogItemView {
                 id: pack.id.clone(),

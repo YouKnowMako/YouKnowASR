@@ -1,6 +1,5 @@
 use crate::paste::{self, PasteOutcome};
 use crate::settings::PasteMethod;
-#[cfg(not(target_os = "macos"))]
 use enigo::{Direction, Enigo, Key, Keyboard, Settings};
 use std::io::Write;
 use std::process::{Command, Stdio};
@@ -143,24 +142,17 @@ impl TextEmitter for SystemTextEmitter {
         if count == 0 || method == PasteMethod::CopyOnly {
             return Ok(());
         }
-        #[cfg(target_os = "macos")]
-        {
-            paste::send_macos_backspaces(count)
-        }
-        #[cfg(not(target_os = "macos"))]
-        {
-            if paste::is_wayland() {
-                Self::emit_backspaces_wayland(count)
-            } else {
-                let mut enigo =
-                    Enigo::new(&Settings::default()).map_err(|e| format!("enigo init: {e}"))?;
-                for _ in 0..count {
-                    enigo
-                        .key(Key::Backspace, Direction::Click)
-                        .map_err(|e| format!("enigo backspace: {e}"))?;
-                }
-                Ok(())
+        if paste::is_wayland() {
+            Self::emit_backspaces_wayland(count)
+        } else {
+            let mut enigo =
+                Enigo::new(&Settings::default()).map_err(|e| format!("enigo init: {e}"))?;
+            for _ in 0..count {
+                enigo
+                    .key(Key::Backspace, Direction::Click)
+                    .map_err(|e| format!("enigo backspace: {e}"))?;
             }
+            Ok(())
         }
     }
 
@@ -168,23 +160,12 @@ impl TextEmitter for SystemTextEmitter {
         if text.is_empty() || method == PasteMethod::CopyOnly {
             return Ok(());
         }
-        #[cfg(target_os = "macos")]
-        {
-            if method == PasteMethod::DirectType {
-                paste::direct_type_text(text)
-            } else {
-                paste::send_macos_unicode_text(text)
-            }
-        }
-        #[cfg(not(target_os = "macos"))]
-        {
-            if paste::is_wayland() {
-                Self::emit_text_wayland(text)
-            } else {
-                let mut enigo =
-                    Enigo::new(&Settings::default()).map_err(|e| format!("enigo init: {e}"))?;
-                enigo.text(text).map_err(|e| format!("enigo text: {e}"))
-            }
+        if paste::is_wayland() {
+            Self::emit_text_wayland(text)
+        } else {
+            let mut enigo =
+                Enigo::new(&Settings::default()).map_err(|e| format!("enigo init: {e}"))?;
+            enigo.text(text).map_err(|e| format!("enigo text: {e}"))
         }
     }
 }
@@ -427,8 +408,6 @@ impl LiveTyper {
 
         // Successful direct typing must leave the clipboard alone, even in live mode.
         let copy_on_success = !restore_clipboard;
-        #[cfg(target_os = "macos")]
-        let copy_on_success = copy_on_success && paste_method != PasteMethod::DirectType;
         let diff = compute_text_diff(&prev, final_text);
         if diff.backspace_count == 0 && diff.insert_text.is_empty() {
             let copied = if copy_on_success {
@@ -656,25 +635,6 @@ mod tests {
         assert!(!typer.is_active());
     }
 
-    #[cfg(target_os = "macos")]
-    #[test]
-    fn live_direct_type_preserves_clipboard() {
-        let mut typer = LiveTyper::new();
-        let mut em = FakeEmitter::new();
-        typer.begin_session();
-        typer
-            .update_with_emitter("hello", PasteMethod::DirectType, &mut em)
-            .unwrap();
-        let out = typer.finish_with_emitter(
-            "hello",
-            PasteMethod::DirectType,
-            false,
-            &mut em,
-            |_, _, _| panic!("already inserted"),
-            |_| panic!("direct typing should preserve the clipboard"),
-        );
-        assert!(out.inserted && !out.copied_to_clipboard);
-    }
 
     #[test]
     fn finish_falls_back_to_full_paste_when_nothing_was_typed() {

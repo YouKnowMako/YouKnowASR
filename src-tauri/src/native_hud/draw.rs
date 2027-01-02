@@ -1,12 +1,10 @@
-//! Native renderers for the five kept overlays: Hex Dot Scope, Handy Pill,
-//! Frosted Glass Pill, Titanium Orb, and Hex Classic.
+//! Native renderers for the four kept overlays: Hex Dot Scope, Handy Pill,
+//! Frosted Glass Pill, and Titanium Orb.
 
 use super::canvas::{
-    draw_text, measure_text, rounded_box, sstep, wrap_text, Canvas, FontWeight, Fonts,
-    Rgba,
+    draw_text_centered, measure_text, rounded_box, sstep, Canvas, Ellipsis, FontWeight, Fonts, Rgba,
 };
 use super::hex_scope::{self, palette, Frame, Processing, Scope, Stage, Tuning};
-use fontdue::Font;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HudPhase {
@@ -60,6 +58,7 @@ pub struct RenderInputs<'a> {
     pub bars: &'a [f32; 9],
     pub spinner_angle: f32,
     pub caret_on: bool,
+    pub finalizing: bool,
 }
 
 pub fn has_live_text(committed: &str, tentative: &str) -> bool {
@@ -184,66 +183,26 @@ pub fn hex_window_size(fonts: &Fonts, inputs: &RenderInputs) -> (f32, f32) {
     )
 }
 
-/// Computes the Hex Classic window size (logical) including the live-text bubble.
-pub fn hex_classic_window_size(fonts: &Fonts, inputs: &RenderInputs) -> (f32, f32) {
-    if !bubble_visible(inputs) {
-        return CLASSIC_WINDOW;
+fn live_text_spans(
+    committed: &str,
+    tentative: &str,
+    stable_color: Rgba,
+    tentative_color: Rgba,
+    separator_color: Rgba,
+) -> Vec<(String, Rgba)> {
+    let stable = committed.trim();
+    let tentative = tentative.trim();
+    let mut spans = Vec::new();
+    if !stable.is_empty() {
+        spans.push((stable.to_string(), stable_color));
     }
-    let bw = bubble_width(fonts, inputs);
-    (
-        CLASSIC_WINDOW.0.max(bw + BUBBLE_MARGIN_X * 2.0).ceil(),
-        CLASSIC_WINDOW.1 + BUBBLE_TOP_OFFSET,
-    )
-}
-
-/// Keeps the newest end of the text, marking the hidden head with a leading ellipsis.
-fn truncate_head_text(font: &Font, text: &str, size: f32, max_w: f32) -> String {
-    if measure_text(font, text, size) <= max_w {
-        return text.to_string();
+    if !stable.is_empty() && !tentative.is_empty() {
+        spans.push((" ".to_string(), separator_color));
     }
-    let ell = "…";
-    let ell_w = measure_text(font, ell, size);
-    if max_w < ell_w {
-        return String::new();
+    if !tentative.is_empty() {
+        spans.push((tentative.to_string(), tentative_color));
     }
-    let chars: Vec<char> = text.chars().collect();
-    let mut start = chars.len();
-    let mut width = ell_w;
-    while start > 0 {
-        let c = chars[start - 1];
-        let cw = font.metrics(c, size).advance_width;
-        if width + cw > max_w {
-            break;
-        }
-        width += cw;
-        start -= 1;
-    }
-    let mut out = String::from(ell);
-    out.extend(chars[start..].iter());
-    out
-}
-
-fn truncate_tail_text(font: &Font, text: &str, size: f32, max_w: f32) -> String {
-    if measure_text(font, text, size) <= max_w {
-        return text.to_string();
-    }
-    let ell = "…";
-    let ell_w = measure_text(font, ell, size);
-    if max_w <= ell_w {
-        return String::new();
-    }
-    let mut out = String::new();
-    let mut width = 0.0;
-    for ch in text.chars() {
-        let cw = font.metrics(ch, size).advance_width;
-        if width + cw + ell_w > max_w {
-            break;
-        }
-        out.push(ch);
-        width += cw;
-    }
-    let trimmed = out.trim_end();
-    format!("{trimmed}{ell}")
+    spans
 }
 
 fn draw_hex_bubble(
@@ -254,7 +213,6 @@ fn draw_hex_bubble(
     alpha: f32,
 ) {
     let scale = inputs.scale;
-    let font = fonts.pick(FontWeight::Regular);
     let bw = bubble_width(fonts, inputs)
         .min((win_w - BUBBLE_MARGIN_X * 2.0).max(44.0))
         .max(44.0);
@@ -293,76 +251,30 @@ fn draw_hex_bubble(
         Rgba::new(1.0, 1.0, 1.0, 0.10 * alpha),
         scale,
     );
-    let Some(font) = font else { return };
     let inner_max = (bw - BUBBLE_PAD_X * 2.0).max(0.0);
-    let stable = inputs.committed.trim();
-    let tentative = inputs.tentative.trim();
-    let tentative_shown = if tentative.is_empty() {
-        String::new()
-    } else {
-        truncate_tail_text(font, tentative, BUBBLE_TEXT_SIZE, inner_max)
-    };
-    let tent_w = measure_text(font, &tentative_shown, BUBBLE_TEXT_SIZE);
-    let sep = if !stable.is_empty() && !tentative_shown.is_empty() {
-        " "
-    } else {
-        ""
-    };
-    let sep_w = if sep.is_empty() {
-        0.0
-    } else {
-        font.metrics(' ', BUBBLE_TEXT_SIZE).advance_width
-    };
-    let stable_budget = (inner_max - tent_w - sep_w).max(0.0);
-    let stable_shown = if stable.is_empty() {
-        String::new()
-    } else {
-        truncate_head_text(font, stable, BUBBLE_TEXT_SIZE, stable_budget)
-    };
-    let stable_w = measure_text(font, &stable_shown, BUBBLE_TEXT_SIZE);
-    let total = stable_w + if stable_shown.is_empty() || tentative_shown.is_empty() { 0.0 } else { sep_w } + tent_w;
-    let mut pen = bx + ((bw - total) * 0.5).max(BUBBLE_PAD_X);
-    let ty = (BUBBLE_H - BUBBLE_TEXT_SIZE * 1.2) * 0.5;
-    if !stable_shown.is_empty() {
-        pen += draw_text(
-            canvas,
-            font,
-            &stable_shown,
-            pen,
-            ty,
-            BUBBLE_TEXT_SIZE,
-            Rgba::new(0.96, 0.96, 0.97, alpha),
-            scale,
-            0.0,
-        );
+    let spans = live_text_spans(
+        inputs.committed,
+        inputs.tentative,
+        Rgba::rgb(0.96, 0.96, 0.97),
+        Rgba::rgb(0.45, 0.45, 0.49),
+        Rgba::rgb(0.45, 0.45, 0.49),
+    );
+    if spans.is_empty() {
+        return;
     }
-    if !sep.is_empty() && !stable_shown.is_empty() && !tentative_shown.is_empty() {
-        pen += draw_text(
-            canvas,
-            font,
-            sep,
-            pen,
-            ty,
-            BUBBLE_TEXT_SIZE,
-            Rgba::new(0.45, 0.45, 0.49, alpha),
-            scale,
-            0.0,
-        );
-    }
-    if !tentative_shown.is_empty() {
-        let _ = pen;
-        draw_text(
-            canvas,
-            font,
-            &tentative_shown,
-            pen,
-            ty,
-            BUBBLE_TEXT_SIZE,
-            Rgba::new(0.45, 0.45, 0.49, alpha),
-            scale,
-            0.0,
-        );
-    }
+    let size_px = BUBBLE_TEXT_SIZE * scale;
+    let shape = fonts.shape_spans(
+        FontWeight::Regular,
+        &spans,
+        size_px,
+        size_px * 1.2,
+        Some(inner_max * scale),
+        false,
+        Ellipsis::Start,
+    );
+    let tx = bx * scale + ((bw * scale - shape.width) * 0.5).max(BUBBLE_PAD_X * scale);
+    let ty = (BUBBLE_H * scale - shape.height) * 0.5;
+    fonts.draw_shape(canvas, &shape, tx, ty, alpha);
 }
 
 pub fn draw_hex_scope(
@@ -631,16 +543,37 @@ const HANDY_CAP_MAX: f32 = 64.0;
 const HANDY_TEXT_PAD_X: f32 = 14.0;
 const HANDY_TOP_PAD: f32 = 12.0;
 
+#[derive(Clone, Debug, Default)]
+pub struct HandyAnim {
+    pub view_h: f32,
+    pub full_h: f32,
+    pub slide: f32,
+    pub scroll: f32,
+    pub scroll_target: f32,
+    pub wheel: f32,
+    pub initialized: bool,
+}
+
+impl HandyAnim {
+    pub fn reset(&mut self) {
+        *self = Self::default();
+    }
+}
+
 /// Returns the cancel button's logical rect (x, y, w, h) in window coords.
 pub fn draw_handy(
     canvas: &mut Canvas,
     inputs: &RenderInputs,
     cancel_rect: &mut Option<(f32, f32, f32, f32)>,
+    interactive_rect: &mut Option<(f32, f32, f32, f32)>,
+    anim: &mut HandyAnim,
+    dt: f32,
 ) -> (f32, f32) {
     let (win_w, win_h) = HANDY_WINDOW;
     let scale = inputs.scale;
     let phase = inputs.phase;
-    let working = phase.is_working();
+    let working = phase.is_working() && !inputs.finalizing;
+    let recording_visual = phase == HudPhase::Recording && !inputs.finalizing;
     let has_text = has_live_text(inputs.committed, inputs.tentative);
     let open_target = inputs.show_text && has_text;
     let open = if open_target {
@@ -650,39 +583,106 @@ pub fn draw_handy(
     };
     let collapsed = working && !has_text;
     let compact_w = if collapsed { HANDY_WORK_W } else { HANDY_REST_W };
-    let width = compact_w + (HANDY_OPEN_W - compact_w) * open;
     let pop = 0.92 + 0.08 * inputs.pop.clamp(0.0, 1.0);
-    let width = width * pop;
-    let alpha = (1.0 - inputs.leave.clamp(0.0, 1.0)) * inputs.pop.clamp(0.0, 1.0);
+    let leave = inputs.leave.clamp(0.0, 1.0);
+    let width = (compact_w + (HANDY_OPEN_W - compact_w) * open) * pop * (1.0 - 0.04 * leave);
+    let alpha = (1.0 - leave) * inputs.pop.clamp(0.0, 1.0);
 
-    let font = inputs.fonts.pick(FontWeight::Italic);
-    let regular = inputs.fonts.pick(FontWeight::Regular);
-    let shear = if inputs.fonts.italic.is_some() { 0.0 } else { 0.18 };
-    let mut lines: Vec<String> = Vec::new();
-    let mut text_block_h = 0.0;
+    let mut shape = None;
     if open_target && inputs.show_text {
-        if let Some(f) = font {
-            let plain = if inputs.tentative.trim().is_empty() {
-                inputs.committed.trim().to_string()
-            } else if inputs.committed.trim().is_empty() {
-                inputs.tentative.trim().to_string()
-            } else {
-                format!("{} {}", inputs.committed.trim(), inputs.tentative.trim())
-            };
-            let wrapped = wrap_text(f, &plain, HANDY_TEXT_SIZE, HANDY_OPEN_W - HANDY_TEXT_PAD_X * 2.0);
-            let max_lines = ((HANDY_CAP_MAX - HANDY_TOP_PAD) / HANDY_LINE_H).floor() as usize + 1;
-            let start = wrapped.len().saturating_sub(max_lines.max(1));
-            lines = wrapped[start..].to_vec();
-            let visible_h = (lines.len() as f32 * HANDY_LINE_H).min(HANDY_CAP_MAX - HANDY_TOP_PAD);
-            text_block_h = HANDY_TOP_PAD + visible_h;
+        let spans = live_text_spans(
+            inputs.committed,
+            inputs.tentative,
+            Rgba::rgb(0.984, 0.984, 0.984),
+            Rgba::rgb(0.74, 0.74, 0.77),
+            Rgba::rgb(0.60, 0.60, 0.63),
+        );
+        if !spans.is_empty() {
+            let size_px = HANDY_TEXT_SIZE * scale;
+            shape = Some(inputs.fonts.shape_spans(
+                FontWeight::Italic,
+                &spans,
+                size_px,
+                HANDY_LINE_H * scale,
+                Some((HANDY_OPEN_W - HANDY_TEXT_PAD_X * 2.0) * scale),
+                true,
+                Ellipsis::None,
+            ));
         }
     }
-    let open_h = (text_block_h * open).clamp(0.0, HANDY_CAP_MAX);
+    let cap_text = HANDY_CAP_MAX - HANDY_TOP_PAD;
+    let full_h = shape
+        .as_ref()
+        .map(|s| s.lines.len() as f32 * HANDY_LINE_H)
+        .unwrap_or(0.0);
+    let target_view = full_h.min(cap_text);
+    let max_scroll = (full_h - cap_text).max(0.0);
+    if !open_target || shape.is_none() {
+        anim.reset();
+    } else {
+        if !anim.initialized {
+            anim.initialized = true;
+            anim.full_h = full_h;
+            anim.view_h = target_view;
+            anim.scroll = 0.0;
+            anim.scroll_target = 0.0;
+            anim.slide = 0.0;
+        }
+        let delta = full_h - anim.full_h;
+        if delta > 0.01 {
+            if anim.scroll_target <= 0.5 && anim.scroll <= 0.5 {
+                anim.slide += delta;
+            } else {
+                anim.scroll += delta;
+                anim.scroll_target += delta;
+            }
+        }
+        anim.full_h = full_h;
+        if anim.wheel != 0.0 {
+            anim.scroll_target = (anim.scroll_target + anim.wheel * HANDY_LINE_H * 1.5)
+                .clamp(0.0, max_scroll);
+            anim.wheel = 0.0;
+        }
+        anim.scroll_target = anim.scroll_target.clamp(0.0, max_scroll);
+        if max_scroll <= 0.01 {
+            anim.scroll_target = 0.0;
+        }
+        if dt > 0.0 {
+            let kv = 1.0 - (-dt / 0.12).exp();
+            anim.view_h += (target_view - anim.view_h) * kv;
+            if (target_view - anim.view_h).abs() < 0.05 {
+                anim.view_h = target_view;
+            }
+            let ks = 1.0 - (-dt / 0.07).exp();
+            anim.scroll += (anim.scroll_target - anim.scroll) * ks;
+            if (anim.scroll_target - anim.scroll).abs() < 0.05 {
+                anim.scroll = anim.scroll_target;
+            }
+            anim.slide += (0.0 - anim.slide) * (1.0 - (-dt / 0.13).exp());
+            if anim.slide.abs() < 0.05 {
+                anim.slide = 0.0;
+            }
+        } else {
+            anim.view_h = target_view;
+            anim.scroll = anim.scroll_target;
+            anim.slide = 0.0;
+        }
+    }
+    let open_h = ((HANDY_TOP_PAD + anim.view_h) * open).clamp(0.0, HANDY_CAP_MAX);
     let card_h = HANDY_ROW_H + open_h;
     let card_w = width;
     let card_x = (win_w - card_w) * 0.5;
     let card_y = win_h - card_h;
     let row_y = card_y + card_h - HANDY_ROW_H;
+    let overflowing = shape
+        .as_ref()
+        .map(|s| s.lines.len() as f32 * HANDY_LINE_H > cap_text + 0.5)
+        .unwrap_or(false);
+    *interactive_rect = if open > 0.5 && overflowing {
+        Some((card_x, card_y, card_w, card_h))
+    } else {
+        None
+    };
     let radius = 24.0 + (16.0 - 24.0) * open + if collapsed { -6.0 * (1.0 - open) } else { 0.0 };
     let radius = radius.clamp(14.0, 24.0);
 
@@ -704,61 +704,68 @@ pub fn draw_handy(
         scale,
     );
 
-    if open > 0.01 && !lines.is_empty() {
-        if let Some(f) = font {
-            let total_lines_h = lines.len() as f32 * HANDY_LINE_H;
-            let full_text_h = HANDY_TOP_PAD + total_lines_h;
-            let overflow = full_text_h > HANDY_CAP_MAX + 0.5;
-            let start_y = if overflow {
-                row_y - total_lines_h
-            } else {
-                card_y + HANDY_TOP_PAD + (open_h - full_text_h).max(0.0)
-            };
+    if open > 0.01 {
+        if let Some(shape) = shape.as_ref() {
+            let clip_top = card_y + 1.0;
+            let clip_h = (row_y - card_y - 1.0).max(0.0);
             canvas.set_clip_logical(
-                Some((card_x + 1.0, card_y + 1.0, card_w - 2.0, (row_y - card_y - 1.0).max(0.0))),
+                Some((card_x + 1.0, clip_top, card_w - 2.0, clip_h)),
                 scale,
             );
-            for (i, line) in lines.iter().enumerate() {
-                let ly = start_y + i as f32 * HANDY_LINE_H;
-                let mut line_alpha = alpha * open;
-                if overflow {
-                    let from_top = (ly - card_y).max(0.0);
-                    line_alpha *= sstep(0.0, 18.0, from_top);
+            let base_y = row_y - full_h + anim.scroll + anim.slide;
+            let fade = if overflowing {
+                Some((clip_top * scale, (clip_top + 18.0) * scale))
+            } else {
+                None
+            };
+            for (i, line) in shape.lines.iter().enumerate() {
+                let ly = base_y + i as f32 * HANDY_LINE_H;
+                if ly > row_y + HANDY_LINE_H || ly + HANDY_LINE_H < card_y - HANDY_LINE_H {
+                    continue;
                 }
-                draw_text(
+                let line_w = line.width / scale;
+                let lx = if line.rtl {
+                    card_x + card_w - HANDY_TEXT_PAD_X - line_w
+                } else {
+                    card_x + HANDY_TEXT_PAD_X
+                };
+                inputs.fonts.draw_line_faded(
                     canvas,
-                    f,
                     line,
-                    card_x + HANDY_TEXT_PAD_X,
-                    ly + (HANDY_LINE_H - HANDY_TEXT_SIZE * 1.1) * 0.5,
-                    HANDY_TEXT_SIZE,
-                    Rgba::new(0.984, 0.984, 0.984, line_alpha),
-                    scale,
-                    shear,
+                    lx * scale,
+                    ly * scale,
+                    alpha * open,
+                    fade,
                 );
             }
             if !working && inputs.caret_on && open > 0.9 {
-                if let Some(last) = lines.last() {
-                    let w = measure_text(f, last, HANDY_TEXT_SIZE);
-                    let caret_x = (card_x + HANDY_TEXT_PAD_X + w + 2.0)
-                        .min(card_x + card_w - HANDY_TEXT_PAD_X - 2.0);
-                    let caret_y = start_y
-                        + (lines.len().saturating_sub(1)) as f32 * HANDY_LINE_H
-                        + 3.0;
-                    let caret_alpha = if overflow {
-                        alpha * sstep(0.0, 18.0, (caret_y - card_y).max(0.0))
+                if let Some(last) = shape.lines.last() {
+                    let last_y = base_y + (shape.lines.len() - 1) as f32 * HANDY_LINE_H;
+                    let last_w = last.width / scale;
+                    let caret_x = if last.rtl {
+                        let lx = card_x + card_w - HANDY_TEXT_PAD_X - last_w;
+                        (lx - 4.0).max(card_x + HANDY_TEXT_PAD_X - 2.0)
                     } else {
-                        alpha
+                        let lx = card_x + HANDY_TEXT_PAD_X;
+                        (lx + last_w + 2.0).min(card_x + card_w - HANDY_TEXT_PAD_X - 2.0)
                     };
-                    canvas.fill_rounded_rect(
-                        caret_x,
-                        caret_y,
-                        2.0,
-                        15.0,
-                        1.0,
-                        accent().with_a(caret_alpha * open),
-                        scale,
-                    );
+                    let caret_y = last_y + 3.0;
+                    let fade_alpha = if overflowing {
+                        sstep(clip_top, clip_top + 18.0, caret_y)
+                    } else {
+                        1.0
+                    };
+                    if fade_alpha > 0.001 {
+                        canvas.fill_rounded_rect(
+                            caret_x,
+                            caret_y,
+                            2.0,
+                            15.0,
+                            1.0,
+                            accent().with_a(alpha * open * fade_alpha),
+                            scale,
+                        );
+                    }
                 }
             }
             canvas.clear_clip();
@@ -809,7 +816,7 @@ pub fn draw_handy(
             );
             k += 1;
         }
-    } else if phase == HudPhase::Recording {
+    } else if recording_visual {
         let pulse = 0.5 + 0.5 * ((inputs.time * 1.9 * std::f32::consts::TAU / 1.9).sin());
         canvas.fill_circle(
             left_x + 3.5,
@@ -828,19 +835,18 @@ pub fn draw_handy(
             HudPhase::Loading => "Loading model...",
             _ => "Transcribing...",
         };
-        if let Some(f) = regular {
+        if let Some(f) = inputs.fonts.pick(FontWeight::Regular) {
             let w = measure_text(f, label, 12.0);
             let tx = card_x + (card_w - w) * 0.5;
-            draw_text(
+            draw_text_centered(
                 canvas,
                 f,
                 label,
                 tx,
-                row_mid - 12.0 * 0.6,
+                row_mid,
                 12.0,
                 muted,
                 scale,
-                0.0,
             );
         }
     } else {
@@ -848,7 +854,7 @@ pub fn draw_handy(
         let gap = 3.0;
         let total_w = 9.0 * bar_w + 8.0 * gap;
         let start_x = card_x + (card_w - total_w) * 0.5;
-        let bar_color = if phase == HudPhase::Recording {
+        let bar_color = if recording_visual {
             accent
         } else {
             Rgba::new(0.63, 0.63, 0.67, alpha)
@@ -863,21 +869,20 @@ pub fn draw_handy(
     let cancel_size = 22.0;
     let cancel_x = card_x + card_w - 10.0 - cancel_size;
     let cancel_y = row_mid - cancel_size * 0.5;
-    if open > 0.5 && !working && phase == HudPhase::Recording {
-        if let Some(f) = regular {
+    if open > 0.5 && !working && recording_visual {
+        if let Some(f) = inputs.fonts.pick(FontWeight::Regular) {
             let secs = inputs.elapsed.max(0.0) as u32;
             let timer = format!("{}:{:02}", secs / 60, secs % 60);
             let w = measure_text(f, &timer, 12.0);
-            draw_text(
+            draw_text_centered(
                 canvas,
                 f,
                 &timer,
                 cancel_x - 10.0 - w,
-                row_mid - 12.0 * 0.6,
+                row_mid,
                 12.0,
                 Rgba::new(0.5, 0.5, 0.5, alpha * open),
                 scale,
-                0.0,
             );
         }
     }
@@ -1005,16 +1010,15 @@ pub fn draw_frosted(canvas: &mut Canvas, inputs: &RenderInputs) -> (f32, f32) {
     }
     // Label
     if let Some(f) = mono {
-        draw_text(
+        draw_text_centered(
             canvas,
             f,
             status,
             bar_x + 30.5 + 12.0,
-            cy - 12.0 * 0.62,
+            cy,
             12.0,
             Rgba::new(0.945, 0.961, 0.976, 1.0),
             scale,
-            0.0,
         );
     }
     let _ = font;
@@ -1128,101 +1132,6 @@ pub fn draw_orb(canvas: &mut Canvas, inputs: &RenderInputs) -> (f32, f32) {
         scale,
     );
     canvas.fill_circle(dot_x, dot_y, 5.0, status_color(inputs.phase), scale);
-    (win_w, win_h)
-}
-
-// ---------------------------------------------------------------------------
-// Hex Classic
-// ---------------------------------------------------------------------------
-
-pub const CLASSIC_WINDOW: (f32, f32) = (136.0, 56.0);
-
-pub fn draw_hex_classic(
-    canvas: &mut Canvas,
-    fonts: &Fonts,
-    inputs: &RenderInputs,
-    win_w: f32,
-    win_h: f32,
-) -> (f32, f32) {
-    let scale = inputs.scale;
-    let has_bubble = win_h > 60.0;
-    let area_top = if has_bubble { BUBBLE_TOP_OFFSET } else { 0.0 };
-    let area_h = CLASSIC_WINDOW.1;
-    if has_bubble {
-        let alpha = inputs.bubble_alpha.clamp(0.0, 1.0);
-        draw_hex_bubble(canvas, fonts, inputs, win_w, alpha);
-    }
-    let active = inputs.phase == HudPhase::Recording;
-    let processing = inputs.phase.is_working();
-    let failed = matches!(inputs.phase, HudPhase::Error | HudPhase::Canceled);
-    let stroke = if failed {
-        Rgba::rgb(1.0, 97.0 / 255.0, 79.0 / 255.0)
-    } else if processing {
-        Rgba::rgb(179.0 / 255.0, 199.0 / 255.0, 230.0 / 255.0)
-    } else {
-        Rgba::rgb(242.0 / 255.0, 239.0 / 255.0, 232.0 / 255.0)
-    };
-    let opacity = if matches!(inputs.phase, HudPhase::Idle | HudPhase::Done) {
-        0.55
-    } else {
-        0.96
-    };
-    let cap_w = 120.0;
-    let cap_h = 36.0;
-    let x = (win_w - cap_w) * 0.5;
-    let y = area_top + (area_h - cap_h) * 0.5;
-    canvas.shadow_rounded_rect(
-        x,
-        y + 2.0,
-        cap_w,
-        cap_h,
-        cap_h * 0.5,
-        10.0,
-        Rgba::new(0.0, 0.0, 0.0, 0.5),
-        scale,
-    );
-    canvas.fill_rounded_rect(
-        x,
-        y,
-        cap_w,
-        cap_h,
-        cap_h * 0.5,
-        Rgba::new(17.0 / 255.0, 17.0 / 255.0, 20.0 / 255.0, 0.94),
-        scale,
-    );
-    canvas.stroke_rounded_rect(
-        x + 0.5,
-        y + 0.5,
-        cap_w - 1.0,
-        cap_h - 1.0,
-        cap_h * 0.5 - 0.5,
-        1.0,
-        Rgba::new(1.0, 1.0, 1.0, 0.12),
-        scale,
-    );
-    let wave_w = 92.0;
-    let wave_h = 20.0;
-    let wave_x = (win_w - wave_w) * 0.5;
-    let wave_y = area_top + (area_h - wave_h) * 0.5;
-    let mut prev: Option<(f32, f32)> = None;
-    let points = 41;
-    for i in 0..points {
-        let t = i as f32 / (points - 1) as f32;
-        let px = wave_x + t * wave_w;
-        let env = (std::f32::consts::PI * t).sin();
-        let wave = if active {
-            (i as f32 * 0.62 + inputs.level * 10.0).sin() * inputs.level.max(0.25) * 6.4
-        } else if processing {
-            (i as f32 * 0.42 + 1.4).sin() * 2.0
-        } else {
-            0.0
-        };
-        let py = wave_y + wave_h * 0.5 - wave * env;
-        if let Some((qx, qy)) = prev {
-            canvas.stroke_line(qx, qy, px, py, 1.6, stroke.with_a(opacity), scale);
-        }
-        prev = Some((px, py));
-    }
     (win_w, win_h)
 }
 

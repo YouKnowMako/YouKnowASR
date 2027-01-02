@@ -1,7 +1,6 @@
 export type SessionPhase = "idle" | "loading" | "listening" | "finalizing";
 
 export type PasteMethod =
-  | "direct_type"
   | "shift_insert"
   | "ctrl_v"
   | "ctrl_shift_v"
@@ -11,7 +10,6 @@ export type OverlayStyle =
   | "none"
   | "handy_pill"
   | "hex_hud"
-  | "hex_classic"
   | "frosted_glass_pill"
   | "titanium_orb";
 
@@ -71,13 +69,8 @@ export interface AppSettings {
   autostart: boolean;
   startMinimized: boolean;
   inputDevice: string | null;
-  onboardingCompleted?: boolean;
 }
 
-export interface MacosPermissions {
-  accessibilityGranted: boolean;
-  keyboardEventsAllowed: boolean;
-}
 
 export interface OverlayConfig {
   style: OverlayStyle;
@@ -201,4 +194,6 @@ export interface UpdateState {
 export interface HistoryPlaybackEvent {
   id: number;
   playing: boolean;
+  positionMs?: number;
+  durationMs?: number;
 }
